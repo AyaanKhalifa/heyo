@@ -1,16 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Bell,
-  Bluetooth,
   Check,
-  Info,
+  ChevronDown,
   Lock,
-  MapPin,
   Monitor,
+  Power,
   Radio,
   Send,
   ShieldBan,
-  ShieldCheck,
   Smartphone,
   Volume2,
   Wifi,
@@ -39,9 +37,10 @@ export function PopPage() {
     notify,
   } = useAuth();
   const [popState, setPopState] = useState(null);
-  const [zone, setZone] = useState('Within ~8m (Cafe / Meetup)');
-  const [proximityMode, setProximityMode] = useState('demo'); // 'demo' | 'beacon' | 'oneshot-10m'
+  const [zone, setZone] = useState('Within ~10m (Nearby)');
+  const [proximityMode, setProximityMode] = useState('demo');
   const [beaconName, setBeaconName] = useState('');
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [notifStatus, setNotifStatus] = useState(
     typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
   );
@@ -62,40 +61,40 @@ export function PopPage() {
     loadPop();
   }, [loadPop]);
 
-  const handleToggleVisibility = async () => {
+  const handleSetVisibility = async (enable) => {
     setBusy(true);
     try {
-      const next = !profile?.pop_enabled;
       let proximityHash = 'global-demo-space';
       let resolvedZone = zone;
 
-      if (next) {
+      if (enable) {
         if (proximityMode === 'oneshot-10m') {
           const cell = await getOneShotHashedProximityCell();
           proximityHash = cell.hash;
-          resolvedZone = `Within ~${Math.max(10, Math.min(20, cell.accuracyMeters))}m (Hashed Grid)`;
+          resolvedZone = `Within ~${Math.max(10, Math.min(20, cell.accuracyMeters))}m`;
         } else if (proximityMode === 'beacon') {
           if (!beaconName.trim()) {
-            throw new Error('Enter a shared Space / Venue Beacon name (e.g. "BlueCafe-Floor1").');
+            throw new Error('Enter a Space Code first, or switch to Open Space.');
           }
           proximityHash = await hashVenueBeacon(beaconName);
           resolvedZone = `Space: ${beaconName.trim()}`;
         }
       }
 
-      const updated = await heyoApi.setPopVisibility(next, {
+      const updated = await heyoApi.setPopVisibility(enable, {
         proximityZone: resolvedZone,
         proximityHash,
         deviceType: detectDeviceCategory(),
       });
-      await updateProfile({ pop_enabled: next });
+      await updateProfile({ pop_enabled: enable });
       setPopState(updated);
       await refreshPop();
-      notify(
-        next
-          ? 'HEYO POP visibility turned ON over internet.'
-          : 'HEYO POP visibility paused.'
-      );
+      if (enable) {
+        setPopPillDismissed(false);
+      } else {
+        setPopPopupOpen(false);
+      }
+      notify(enable ? 'POP is now ON.' : 'POP is now OFF.');
     } catch (err) {
       notify(err.message, 'error');
     } finally {
@@ -110,7 +109,7 @@ export function PopPage() {
     const perm = await Notification.requestPermission();
     setNotifStatus(perm);
     if (perm === 'granted') {
-      notify('Browser POP alerts enabled for background tabs!');
+      notify('Browser POP alerts enabled!');
     } else {
       notify('Notification permission not granted.', 'error');
     }
@@ -125,7 +124,7 @@ export function PopPage() {
       });
       setIcebreaker('');
       await loadPop();
-      notify('Gentle POP request sent. Nothing is shared unless they accept.');
+      notify('Hello sent! Nothing is shared unless they accept.');
     } catch (err) {
       notify(err.message, 'error');
     } finally {
@@ -138,7 +137,7 @@ export function PopPage() {
     try {
       await heyoApi.respondPopRequest({ requestId, accept });
       await loadPop();
-      notify(accept ? 'Mutual consent confirmed! Approved POP fields are now visible.' : 'Request declined quietly.');
+      notify(accept ? 'Connected! Shared POP card unlocked.' : 'Declined quietly.');
     } catch (err) {
       notify(err.message, 'error');
     } finally {
@@ -150,7 +149,7 @@ export function PopPage() {
     try {
       await heyoApi.blockUser(targetUserId);
       await loadPop();
-      notify('User blocked and hidden from POP.');
+      notify('User blocked and hidden.');
     } catch (err) {
       notify(err.message, 'error');
     }
@@ -159,43 +158,59 @@ export function PopPage() {
   const isVisible = Boolean(popState?.pop_enabled);
 
   return (
-    <div className="heyo-container py-8 sm:py-12 space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
+    <div className="heyo-container py-8 sm:py-12 max-w-4xl space-y-6">
+      {/* Simple Header + Two Clear ON / OFF Buttons */}
+      <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2.5">
             <h1 className="font-display text-3xl font-bold text-heyo-ink">HEYO POP</h1>
-            <StatusBadge tone="amber">Web Prototype</StatusBadge>
+            <StatusBadge tone={isVisible ? 'sage' : 'neutral'}>
+              <Radio className="h-3.5 w-3.5" />
+              {isVisible ? 'POP is ON' : 'POP is OFF'}
+            </StatusBadge>
           </div>
-          <p className="mt-1 text-sm text-heyo-muted">
-            Gentle, opt-in nearby presence (~10m target). Zero continuous GPS. Mutual consent required before sharing any profile details.
+          <p className="text-sm text-heyo-muted">
+            {isVisible
+              ? `Visible as "${popState?.my_session?.ephemeral_alias || 'Ephemeral Alias'}" (~10m internet discovery).`
+              : 'Turn POP ON to see opted-in people nearby. Turn OFF anytime to disappear immediately.'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {heyoApi.mode === 'local-demo' && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  const updated = await simulatePopPing();
-                  setPopState(updated);
-                  notify('Simulated nearby POP ping! Check the floating popup.');
-                } catch (err) {
-                  notify(err.message, 'error');
-                } finally {
-                  setBusy(false);
-                }
-              }}
-              disabled={busy || popState?.global_enabled === false}
-            >
-              Simulate POP Ping
-            </Button>
-          )}
+        {/* Two explicit working buttons: ON and OFF */}
+        <div className="flex flex-wrap items-center gap-2.5" role="group" aria-label="POP visibility switch">
+          <Button
+            variant={isVisible ? 'sage' : 'outline'}
+            onClick={() => handleSetVisibility(true)}
+            disabled={busy || popState?.global_enabled === false}
+            aria-pressed={isVisible}
+          >
+            <Power className="h-4 w-4" />
+            POP ON
+          </Button>
+          <Button
+            variant={!isVisible ? 'danger' : 'outline'}
+            onClick={() => handleSetVisibility(false)}
+            disabled={busy}
+            aria-pressed={!isVisible}
+          >
+            <Power className="h-4 w-4" />
+            POP OFF
+          </Button>
+        </div>
+      </Card>
+
+      {popState?.global_enabled === false && (
+        <Alert type="error" title="HEYO POP is temporarily paused platform-wide">
+          Administrators have paused POP discovery. HEYO QR remains available.
+        </Alert>
+      )}
+
+      {/* Quick Popup Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           {isVisible && (
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => {
                 setPopPillDismissed(false);
@@ -205,139 +220,127 @@ export function PopPage() {
               Open Floating Popup
             </Button>
           )}
-          <Button
-            variant={isVisible ? 'sage' : 'primary'}
-            onClick={handleToggleVisibility}
-            disabled={busy || popState?.global_enabled === false}
-          >
-            <Radio className="h-4 w-4" />
-            {isVisible ? 'POP Visibility: ON (Tap to Pause)' : 'Turn ON POP Visibility'}
-          </Button>
+          {heyoApi.mode === 'local-demo' && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  const updated = await simulatePopPing();
+                  setPopState(updated);
+                  notify('Incoming POP hello simulated!');
+                } catch (err) {
+                  notify(err.message, 'error');
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              disabled={busy || popState?.global_enabled === false}
+            >
+              Test Incoming Popup
+            </Button>
+          )}
         </div>
+
+        <button
+          type="button"
+          onClick={() => setShowAdvanced((v) => !v)}
+          className="inline-flex items-center gap-1 text-xs font-semibold text-heyo-muted hover:text-heyo-ink"
+        >
+          <span>{showAdvanced ? 'Hide extra options' : 'More options & how it works'}</span>
+          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
+        </button>
       </div>
 
-      {popState?.global_enabled === false && (
-        <Alert type="error" title="HEYO POP is temporarily paused platform-wide">
-          Administrators have paused POP discovery. HEYO QR remains available.
-        </Alert>
-      )}
-
-      {/* Ephemeral Session Controls & Internet Proximity Mode (No Bluetooth) */}
-      <Card className="space-y-5">
-        <div className="grid gap-4 md:grid-cols-12 items-center">
-          <div className="md:col-span-7 space-y-1.5">
-            <p className="text-xs font-semibold uppercase tracking-wider text-heyo-muted">
-              Your Internet POP Presence ({detectDeviceCategory()})
-            </p>
-            <h2 className="font-display text-xl font-bold text-heyo-ink">
-              {isVisible
-                ? `Visible as "${popState?.my_session?.ephemeral_alias || 'Ephemeral Alias'}"`
-                : 'Currently invisible to nearby POP devices'}
-            </h2>
-            <p className="text-xs text-heyo-muted">
-              Works over Wi-Fi / mobile internet without Bluetooth. Other opted-in smartphones or PCs only see an ephemeral alias and 1–2 broad interests until mutual consent.
-            </p>
-          </div>
-          <div className="md:col-span-5 flex flex-wrap justify-start md:justify-end gap-2">
-            <Button
-              variant={popChimeEnabled ? 'secondary' : 'outline'}
-              size="sm"
-              onClick={() => setPopChimeEnabled((v) => !v)}
-            >
-              <Volume2 className="h-3.5 w-3.5" />
-              Chime: {popChimeEnabled ? 'ON' : 'Muted'}
-            </Button>
-            {notifStatus !== 'unsupported' && (
-              <Button
-                variant={notifStatus === 'granted' ? 'sage' : 'outline'}
-                size="sm"
-                onClick={handleEnableNotifications}
-              >
-                <Bell className="h-3.5 w-3.5" />
-                {notifStatus === 'granted' ? 'Browser Alerts ON' : 'Enable Browser Alerts'}
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-12 pt-4 border-t border-heyo-border">
-          <div className="md:col-span-6 space-y-2">
-            <span className="block text-xs font-semibold uppercase tracking-wider text-heyo-muted">
-              Bluetooth-Free Proximity Mode
-            </span>
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { id: 'demo', label: 'Open Space', icon: Wifi },
-                { id: 'beacon', label: 'Space Beacon', icon: Radio },
-                { id: 'oneshot-10m', label: '~10m Hash', icon: MapPin },
-              ].map((m) => {
-                const Icon = m.icon;
-                return (
+      {/* Collapsible Simple Options */}
+      {showAdvanced && (
+        <Card className="bg-heyo-sand/40 space-y-4">
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold uppercase tracking-wider text-heyo-muted">
+                Proximity Mode (No Bluetooth Needed)
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: 'demo', label: 'Open Space' },
+                  { id: 'beacon', label: 'Space Code' },
+                  { id: 'oneshot-10m', label: '~10m Hash' },
+                ].map((m) => (
                   <button
                     key={m.id}
                     type="button"
                     onClick={() => setProximityMode(m.id)}
-                    className={`flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold transition-colors ${
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-semibold ${
                       proximityMode === m.id
                         ? 'border-heyo-coral bg-heyo-coralSoft text-heyo-coralHover'
-                        : 'border-heyo-border bg-heyo-canvas text-heyo-muted hover:text-heyo-ink'
+                        : 'border-heyo-border bg-heyo-surface text-heyo-muted'
                     }`}
                   >
-                    <Icon className="h-3.5 w-3.5" />
                     {m.label}
                   </button>
-                );
-              })}
-            </div>
-            <p className="text-[11px] text-heyo-muted">
-              {proximityMode === 'oneshot-10m'
-                ? 'Takes one single location snapshot, hashes the ~12m cell with SHA-256 locally, and never tracks continuous GPS.'
-                : proximityMode === 'beacon'
-                ? 'Works on any PC or smartphone without GPS: everyone who types the same room/cafe code pops up together.'
-                : 'Default space so you can immediately see nearby opted-in demo peers across smartphone & PC.'}
-            </p>
-          </div>
-
-          <div className="md:col-span-6">
-            {proximityMode === 'beacon' ? (
-              <div>
-                <label htmlFor="pop-beacon" className="block text-xs font-semibold uppercase tracking-wider text-heyo-muted">
-                  Shared Room / Cafe Beacon Code
-                </label>
+                ))}
+              </div>
+              {proximityMode === 'beacon' && (
                 <input
-                  id="pop-beacon"
                   type="text"
                   maxLength={40}
                   value={beaconName}
                   onChange={(e) => setBeaconName(e.target.value)}
-                  placeholder="e.g. Library-2ndFloor or CoffeeBar"
-                  className="mt-1.5 w-full rounded-2xl border border-heyo-border bg-heyo-canvas px-4 py-2 text-sm focus:border-heyo-coral focus:outline-none"
+                  placeholder="Room or cafe code (e.g. Cafe-1)"
+                  className="w-full rounded-xl border border-heyo-border bg-heyo-surface px-3 py-2 text-xs"
                 />
-              </div>
-            ) : (
-              <div>
-                <label htmlFor="pop-zone" className="block text-xs font-semibold uppercase tracking-wider text-heyo-muted">
-                  Optional Venue Label (No GPS)
-                </label>
+              )}
+              {proximityMode !== 'beacon' && (
                 <input
-                  id="pop-zone"
                   type="text"
                   maxLength={50}
                   value={zone}
                   onChange={(e) => setZone(e.target.value)}
-                  className="mt-1.5 w-full rounded-2xl border border-heyo-border bg-heyo-canvas px-4 py-2 text-sm focus:border-heyo-coral focus:outline-none"
+                  placeholder="Optional venue label"
+                  className="w-full rounded-xl border border-heyo-border bg-heyo-surface px-3 py-2 text-xs"
                 />
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold uppercase tracking-wider text-heyo-muted">
+                Popup Alerts & Privacy Note
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant={popChimeEnabled ? 'secondary' : 'outline'}
+                  size="sm"
+                  onClick={() => setPopChimeEnabled((v) => !v)}
+                >
+                  <Volume2 className="h-3.5 w-3.5" />
+                  Chime: {popChimeEnabled ? 'ON' : 'Muted'}
+                </Button>
+                {notifStatus !== 'unsupported' && (
+                  <Button
+                    variant={notifStatus === 'granted' ? 'sage' : 'outline'}
+                    size="sm"
+                    onClick={handleEnableNotifications}
+                  >
+                    <Bell className="h-3.5 w-3.5" />
+                    {notifStatus === 'granted' ? 'Browser Alerts ON' : 'Browser Alerts'}
+                  </Button>
+                )}
               </div>
-            )}
+              <p className="text-[11px] leading-relaxed text-heyo-muted">
+                <Wifi className="inline h-3 w-3 mr-1 text-heyo-sage" />
+                Works over the internet across smartphones & PCs with HEYO open. Nothing is shared until both people say yes.
+              </p>
+            </div>
           </div>
-        </div>
-      </Card>
+        </Card>
+      )}
 
       {/* Incoming Mutual Consent Requests */}
       {popState?.incoming_requests?.length > 0 && (
         <div className="space-y-3">
           <h2 className="font-display text-xl font-bold text-heyo-ink">
-            Incoming POP Hellos ({popState.incoming_requests.length})
+            Incoming Hellos ({popState.incoming_requests.length})
           </h2>
           <div className="grid gap-4 md:grid-cols-2">
             {popState.incoming_requests.map((req) => (
@@ -347,7 +350,7 @@ export function PopPage() {
                     <p className="font-semibold text-heyo-ink">{req.from_alias}</p>
                     <p className="text-xs text-heyo-muted">{req.proximity_zone}</p>
                   </div>
-                  <StatusBadge tone="amber">Pending consent</StatusBadge>
+                  <StatusBadge tone="amber">Consent needed</StatusBadge>
                 </div>
                 {req.icebreaker && (
                   <p className="rounded-xl bg-heyo-surface p-3 text-sm text-heyo-ink border border-heyo-border">
@@ -361,7 +364,7 @@ export function PopPage() {
                     onClick={() => handleRespond(req.id, true)}
                     disabled={busy}
                   >
-                    <Check className="h-4 w-4" /> Accept & Share POP Card
+                    <Check className="h-4 w-4" /> Accept & Share
                   </Button>
                   <Button
                     variant="secondary"
@@ -382,7 +385,7 @@ export function PopPage() {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-xl font-bold text-heyo-ink">
-            Nearby Opted-in People (~10m target)
+            Nearby People (~10m)
           </h2>
           {isVisible && (
             <input
@@ -390,8 +393,8 @@ export function PopPage() {
               maxLength={140}
               value={icebreaker}
               onChange={(e) => setIcebreaker(e.target.value)}
-              placeholder="Optional gentle note with your hello..."
-              className="w-full sm:w-80 rounded-2xl border border-heyo-border bg-heyo-surface px-4 py-2 text-xs focus:border-heyo-coral focus:outline-none"
+              placeholder="Optional short note when saying hello..."
+              className="w-full sm:w-72 rounded-2xl border border-heyo-border bg-heyo-surface px-4 py-2 text-xs focus:border-heyo-coral focus:outline-none"
             />
           )}
         </div>
@@ -399,14 +402,14 @@ export function PopPage() {
         {!isVisible ? (
           <Card className="text-center py-10 space-y-3">
             <Lock className="mx-auto h-7 w-7 text-heyo-muted" />
-            <p className="text-sm font-medium text-heyo-ink">POP visibility is turned off</p>
+            <p className="text-sm font-medium text-heyo-ink">POP is currently OFF</p>
             <p className="text-xs text-heyo-muted max-w-md mx-auto">
-              Turn on POP visibility above only when you are in a space where you want to discover other opted-in HEYO users nearby.
+              Click <strong>POP ON</strong> above when you want to see and connect with nearby opted-in users.
             </p>
           </Card>
         ) : popState?.nearby?.length === 0 ? (
           <Card className="text-center py-10 space-y-2">
-            <p className="text-sm font-medium text-heyo-ink">No opted-in HEYO users detected nearby right now</p>
+            <p className="text-sm font-medium text-heyo-ink">No opted-in people nearby right now</p>
             <p className="text-xs text-heyo-muted">
               Check back in a moment, or use HEYO QR to introduce yourself directly.
             </p>
@@ -450,7 +453,7 @@ export function PopPage() {
                         </p>
                       </div>
                       <StatusBadge tone={peer.handshake_status === 'pending' ? 'amber' : 'neutral'}>
-                        {peer.handshake_status === 'pending' ? 'Waiting for consent' : 'Identity hidden'}
+                        {peer.handshake_status === 'pending' ? 'Waiting' : 'Hidden'}
                       </StatusBadge>
                     </div>
 
@@ -470,7 +473,7 @@ export function PopPage() {
                     <div className="flex items-center justify-between pt-2 border-t border-heyo-border">
                       {peer.handshake_status === 'pending' ? (
                         <span className="text-xs text-heyo-muted">
-                          Request pending—no personal data shared yet.
+                          Waiting for mutual consent...
                         </span>
                       ) : (
                         <Button
@@ -478,7 +481,7 @@ export function PopPage() {
                           onClick={() => handleSendHello(peer.user_id)}
                           disabled={busy}
                         >
-                          <Send className="h-3.5 w-3.5" /> Ask to say hello
+                          <Send className="h-3.5 w-3.5" /> Say hello
                         </Button>
                       )}
                       <Button
@@ -497,34 +500,6 @@ export function PopPage() {
           </div>
         )}
       </div>
-
-      {/* Honest Internet POP vs. Headphone Bluetooth Architecture */}
-      <Card className="bg-heyo-sand/55 space-y-4">
-        <div className="flex items-center gap-2 text-heyo-ink">
-          <Wifi className="h-5 w-5 text-heyo-coral" />
-          <h2 className="font-display text-xl font-bold">
-            How Internet POP Works (No Bluetooth) vs. Headphone Pairing
-          </h2>
-        </div>
-        <div className="grid gap-4 md:grid-cols-2 text-xs leading-relaxed text-heyo-muted">
-          <div className="rounded-2xl bg-heyo-surface p-4 border border-heyo-border space-y-2">
-            <p className="font-semibold text-heyo-ink flex items-center gap-1.5">
-              <Info className="h-4 w-4 text-heyo-amber" /> What Works Over the Internet (Today)
-            </p>
-            <p>
-              Any <strong>smartphone or PC</strong> that has HEYO open (or Browser Alerts enabled) in the same <strong>Space Beacon</strong> or <strong>~10m Hashed Grid</strong> receives an instant AirPods-style slide-up popup via real-time WebSockets/Supabase Realtime—without Bluetooth. However, because iOS, Android, Windows, and macOS block unsolicited popups from websites, an unrelated stranger’s device that has never opened HEYO cannot be woken up over the internet.
-            </p>
-          </div>
-          <div className="rounded-2xl bg-heyo-surface p-4 border border-heyo-border space-y-2">
-            <p className="font-semibold text-heyo-ink flex items-center gap-1.5">
-              <Bluetooth className="h-4 w-4 text-heyo-sage" /> Why Headphones Pop Up Automatically (Future Native BLE)
-            </p>
-            <p>
-              Wireless headphones trigger OS-level popups using built-in Bluetooth chips (Apple W1/H1 or Google Fast Pair). For true locked-screen ~10m discovery without opening a browser tab first, our native iOS/Android roadmap pairs this exact Supabase backend with rotating 15-minute BLE identifiers calibrated by RSSI—never tracking continuous GPS.
-            </p>
-          </div>
-        </div>
-      </Card>
     </div>
   );
 }

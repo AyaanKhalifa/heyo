@@ -50,11 +50,12 @@ export function PopFloatingPopup() {
     }
   }, [incoming.length, nearby.length, tab]);
 
+  const isPopOn = Boolean(profile?.pop_enabled);
   const shouldRender =
-    Boolean(profile?.pop_enabled) &&
+    Boolean(profile) &&
     Boolean(platformSettings.pop_global_enabled) &&
     !popPillDismissed &&
-    (incoming.length > 0 || nearby.length > 0 || popPopupOpen);
+    (popPopupOpen || (isPopOn && (incoming.length > 0 || nearby.length > 0)));
 
   if (!shouldRender) return null;
 
@@ -106,14 +107,13 @@ export function PopFloatingPopup() {
     }
   };
 
-  const handlePausePop = async () => {
+  const handleSetPop = async (enable) => {
     setBusy(true);
     try {
-      await heyoApi.setPopVisibility(false);
-      await updateProfile({ pop_enabled: false });
+      await heyoApi.setPopVisibility(enable);
+      await updateProfile({ pop_enabled: enable });
       await refreshPop();
-      setPopPopupOpen(false);
-      notify('HEYO POP visibility paused.');
+      notify(enable ? 'POP is now ON.' : 'POP is now OFF.');
     } catch (err) {
       notify(err.message, 'error');
     } finally {
@@ -229,7 +229,16 @@ export function PopFloatingPopup() {
 
             {/* Body */}
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              {tab === 'incoming' && (
+              {!isPopOn && (
+                <div className="rounded-2xl border border-dashed border-heyo-border bg-heyo-canvas/70 p-4 text-center space-y-2">
+                  <Lock className="mx-auto h-5 w-5 text-heyo-muted" />
+                  <p className="text-xs font-semibold text-heyo-ink">POP is currently OFF</p>
+                  <p className="text-[11px] text-heyo-muted">
+                    Click <strong>ON</strong> below to appear to opted-in people nearby (~10m).
+                  </p>
+                </div>
+              )}
+              {isPopOn && tab === 'incoming' && (
                 <>
                   {incoming.length === 0 ? (
                     <div className="rounded-2xl border border-dashed border-heyo-border bg-heyo-canvas/50 p-5 text-center space-y-2">
@@ -306,7 +315,7 @@ export function PopFloatingPopup() {
                 </>
               )}
 
-              {tab === 'nearby' && (
+              {isPopOn && tab === 'nearby' && (
                 <>
                   {nearby.length === 0 ? (
                     <div className="rounded-2xl border border-dashed border-heyo-border bg-heyo-canvas/50 p-5 text-center space-y-1.5">
@@ -468,22 +477,42 @@ export function PopFloatingPopup() {
               )}
             </div>
 
-            {/* Footer */}
-            <div className="flex items-center justify-between border-t border-heyo-border bg-heyo-canvas/80 px-4 py-2.5 text-xs">
-              <button
-                type="button"
-                onClick={handlePausePop}
-                disabled={busy}
-                className="font-medium text-heyo-muted hover:text-red-600"
-              >
-                Pause POP
-              </button>
+            {/* Footer with two clear working ON / OFF buttons */}
+            <div className="flex items-center justify-between gap-2 border-t border-heyo-border bg-heyo-canvas/80 px-4 py-2.5 text-xs">
+              <div className="inline-flex items-center gap-1.5" role="group" aria-label="Popup ON OFF controls">
+                <button
+                  type="button"
+                  onClick={() => handleSetPop(true)}
+                  disabled={busy}
+                  aria-pressed={isPopOn}
+                  className={`rounded-xl px-3 py-1 text-xs font-bold transition-colors ${
+                    isPopOn
+                      ? 'bg-heyo-sage text-white'
+                      : 'border border-heyo-border bg-heyo-surface text-heyo-ink hover:bg-heyo-sand'
+                  }`}
+                >
+                  ON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetPop(false)}
+                  disabled={busy}
+                  aria-pressed={!isPopOn}
+                  className={`rounded-xl px-3 py-1 text-xs font-bold transition-colors ${
+                    !isPopOn
+                      ? 'bg-red-600 text-white'
+                      : 'border border-heyo-border bg-heyo-surface text-heyo-muted hover:text-red-600'
+                  }`}
+                >
+                  OFF
+                </button>
+              </div>
               <Link
                 to="/pop"
                 onClick={() => setPopPopupOpen(false)}
                 className="font-semibold text-heyo-coral hover:underline"
               >
-                Open full POP view →
+                Full POP page →
               </Link>
             </div>
           </motion.section>

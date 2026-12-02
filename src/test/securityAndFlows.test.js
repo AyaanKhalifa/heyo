@@ -162,6 +162,20 @@ describe('HEYO Security & Validation Rules', () => {
     await waitFor(() => {
       expect(screen.getByText('Liam Okafor')).toBeInTheDocument();
     });
+
+    // Test the two working OFF and ON buttons inside the popup
+    const offBtn = screen.getByRole('button', { name: /^OFF$/i });
+    const onBtn = screen.getByRole('button', { name: /^ON$/i });
+
+    fireEvent.click(offBtn);
+    await waitFor(() => {
+      expect(screen.getByText(/POP is currently OFF/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(onBtn);
+    await waitFor(() => {
+      expect(screen.getByText('Liam Okafor')).toBeInTheDocument();
+    });
   });
 
   it('hashes ~10m coordinates and venue beacons locally without exposing raw coordinates', async () => {

@@ -20,6 +20,8 @@ export function DashboardPage() {
     profile,
     permissions,
     popSnapshot,
+    updateProfile,
+    refreshPop,
     setPopPopupOpen,
     setPopPillDismissed,
     simulatePopPing,
@@ -27,6 +29,26 @@ export function DashboardPage() {
   } = useAuth();
   const [recentScans, setRecentScans] = useState([]);
   const [qrCount, setQrCount] = useState(0);
+  const [popBusy, setPopBusy] = useState(false);
+
+  const handleDashboardPopToggle = async (enable) => {
+    setPopBusy(true);
+    try {
+      await heyoApi.setPopVisibility(enable);
+      await updateProfile({ pop_enabled: enable });
+      await refreshPop();
+      if (enable) {
+        setPopPillDismissed(false);
+      } else {
+        setPopPopupOpen(false);
+      }
+      notify(enable ? 'POP is now ON.' : 'POP is now OFF.');
+    } catch (err) {
+      notify(err.message, 'error');
+    } finally {
+      setPopBusy(false);
+    }
+  };
 
   useEffect(() => {
     Promise.all([heyoApi.listMyScanHistory(), heyoApi.listMyQrTokens()])
@@ -116,41 +138,47 @@ export function DashboardPage() {
             <p className="text-xs text-heyo-muted">
               {profile?.pop_enabled
                 ? `${popSnapshot?.nearby?.length || 0} opted-in people nearby`
-                : 'Opt-in discovery is paused'}
+                : 'POP is turned off'}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Link to="/pop" className="inline-flex items-center gap-1 text-xs font-semibold text-heyo-sage hover:underline">
-              Manage POP <ArrowRight className="h-3.5 w-3.5" />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleDashboardPopToggle(true)}
+              disabled={popBusy}
+              className={`rounded-xl px-2.5 py-1 text-xs font-bold transition-colors ${
+                profile?.pop_enabled
+                  ? 'bg-heyo-sage text-white'
+                  : 'border border-heyo-border bg-heyo-canvas text-heyo-ink hover:bg-heyo-sand'
+              }`}
+            >
+              ON
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDashboardPopToggle(false)}
+              disabled={popBusy}
+              className={`rounded-xl px-2.5 py-1 text-xs font-bold transition-colors ${
+                !profile?.pop_enabled
+                  ? 'bg-red-600 text-white'
+                  : 'border border-heyo-border bg-heyo-canvas text-heyo-muted hover:text-red-600'
+              }`}
+            >
+              OFF
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPopPillDismissed(false);
+                setPopPopupOpen(true);
+              }}
+              className="text-xs font-semibold text-heyo-coral hover:underline ml-1"
+            >
+              Open popup
+            </button>
+            <Link to="/pop" className="inline-flex items-center gap-1 text-xs font-semibold text-heyo-sage hover:underline ml-auto">
+              POP page <ArrowRight className="h-3.5 w-3.5" />
             </Link>
-            {profile?.pop_enabled && (
-              <button
-                type="button"
-                onClick={() => {
-                  setPopPillDismissed(false);
-                  setPopPopupOpen(true);
-                }}
-                className="text-xs font-semibold text-heyo-coral hover:underline"
-              >
-                Open popup
-              </button>
-            )}
-            {heyoApi.mode === 'local-demo' && (
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await simulatePopPing();
-                    notify('Simulated nearby POP hello arrived!');
-                  } catch (err) {
-                    notify(err.message, 'error');
-                  }
-                }}
-                className="text-xs font-semibold text-amber-800 hover:underline"
-              >
-                Test ping
-              </button>
-            )}
           </div>
         </Card>
 
