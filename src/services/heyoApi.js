@@ -60,28 +60,50 @@ export const heyoApi = {
     const userCheck = validateUsername(username, { allowReserved: false });
     if (!userCheck.valid) throw new Error(userCheck.error);
 
+    const cleanDisplayName = sanitizeText(displayName || userCheck.normalized, 60);
+
     const { data, error } = await supabase.auth.signUp({
       email: emailCheck.email,
       password,
+      options: {
+        emailRedirectTo: `${window.location.origin}/login`,
+        data: {
+          username: userCheck.normalized,
+          display_name: cleanDisplayName,
+        },
+      },
     });
     if (error) throw new Error(error.message);
 
     const user = data.user;
     if (!user) throw new Error('Check your email to confirm your account before signing in.');
 
-    const { error: profError } = await supabase.from('profiles').insert({
-      id: user.id,
-      username: userCheck.normalized,
-      display_name: sanitizeText(displayName || userCheck.normalized, 60),
-      private_mode: true,
-      pop_enabled: false,
-    });
-    if (profError) throw new Error(profError.message);
+    if (!data.session) {
+      throw new Error('Account created! Please check your email and click the confirmation link, then log in.');
+    }
 
-    await supabase.from('sharing_permissions').insert({
-      user_id: user.id,
-      permissions: DEFAULT_PERMISSIONS,
-    });
+    // Ensure profile + sharing_permissions exist if trigger wasn't applied
+    const { data: existingProfile } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (!existingProfile) {
+      const { error: profError } = await supabase.from('profiles').insert({
+        id: user.id,
+        username: userCheck.normalized,
+        display_name: cleanDisplayName,
+        private_mode: true,
+        pop_enabled: false,
+      });
+      if (profError) throw new Error(profError.message);
+
+      await supabase.from('sharing_permissions').upsert({
+        user_id: user.id,
+        permissions: DEFAULT_PERMISSIONS,
+      });
+    }
 
     return this.getSession();
   },
