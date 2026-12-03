@@ -13,7 +13,6 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { heyoApi } from '../services/heyoApi';
 import { BrandMark } from './BrandMark';
 import { PopFloatingPopup } from './PopFloatingPopup';
 import { Button } from './UI';
@@ -94,14 +93,6 @@ export function Layout({ children }) {
 
           {/* Desktop actions */}
           <div className="hidden md:flex items-center gap-2.5">
-            {heyoApi.mode === 'local-demo' && (
-              <span
-                title="Running in local preview mode. Add VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY in .env for live Supabase."
-                className="rounded-full border border-heyo-border bg-heyo-surface px-2.5 py-1 text-[11px] font-medium text-heyo-muted"
-              >
-                Local Preview
-              </span>
-            )}
             {profile ? (
               <>
                 <Link

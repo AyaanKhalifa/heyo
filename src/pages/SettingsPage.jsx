@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Download, RotateCcw, ShieldBan, Trash2 } from 'lucide-react';
+import { Download, ShieldBan, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { heyoApi } from '../services/heyoApi';
 import { Alert, Button, Card } from '../components/UI';
 
 export function SettingsPage() {
-  const { profile, permissions, signOut, refreshSession, notify } = useAuth();
+  const { profile, permissions, signOut, notify } = useAuth();
   const navigate = useNavigate();
 
   const [blocked, setBlocked] = useState([]);
@@ -61,13 +61,6 @@ export function SettingsPage() {
     }
   };
 
-  const handleResetDemo = async () => {
-    heyoApi.resetDemoData();
-    await refreshSession();
-    notify('Local preview data reset to defaults.');
-    navigate('/');
-  };
-
   return (
     <div className="heyo-container py-8 sm:py-12 max-w-3xl space-y-6">
       <div>
@@ -111,20 +104,6 @@ export function SettingsPage() {
           <Download className="h-4 w-4" /> Download JSON
         </Button>
       </Card>
-
-      {heyoApi.mode === 'local-demo' && (
-        <Card className="flex flex-wrap items-center justify-between gap-4 bg-heyo-sand/50">
-          <div>
-            <h2 className="font-display text-lg font-bold text-heyo-ink">Reset Local Preview Sandbox</h2>
-            <p className="text-xs text-heyo-muted">
-              Restores initial demo users, reserved usernames, and sample QR/POP state.
-            </p>
-          </div>
-          <Button variant="secondary" size="sm" onClick={handleResetDemo}>
-            <RotateCcw className="h-4 w-4" /> Reset demo data
-          </Button>
-        </Card>
-      )}
 
       {/* Permanent Account Deletion */}
       <Card className="border-red-200 bg-red-50/40 space-y-4">

@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { KeyRound, LogIn } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { heyoApi } from '../services/heyoApi';
 import { Alert, Button, Card } from '../components/UI';
 
 export function LoginPage() {
-  const { signIn, signInDemo, notify } = useAuth();
+  const { signIn, notify } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const redirectTo = location.state?.from?.pathname || '/dashboard';
@@ -24,20 +23,6 @@ export function LoginPage() {
       await signIn({ email, password });
       notify('Welcome back!');
       navigate(redirectTo, { replace: true });
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleDemo = async (role) => {
-    setError('');
-    setSubmitting(true);
-    try {
-      const data = await signInDemo(role);
-      notify(`Signed in as @${data.profile.username} (${data.profile.role})`);
-      navigate(role === 'user' ? '/dashboard' : '/admin', { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -94,29 +79,6 @@ export function LoginPage() {
               {submitting ? 'Signing in...' : 'Log in'}
             </Button>
           </form>
-
-          {heyoApi.mode === 'local-demo' && (
-            <div className="mt-6 border-t border-heyo-border pt-5 space-y-3">
-              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-heyo-muted">
-                <KeyRound className="h-3.5 w-3.5 text-heyo-coral" />
-                Local Preview Demo Accounts
-              </p>
-              <div className="grid grid-cols-3 gap-2">
-                <Button variant="secondary" size="sm" onClick={() => handleDemo('user')} disabled={submitting}>
-                  User (Maya)
-                </Button>
-                <Button variant="secondary" size="sm" onClick={() => handleDemo('admin')} disabled={submitting}>
-                  Admin
-                </Button>
-                <Button variant="secondary" size="sm" onClick={() => handleDemo('superadmin')} disabled={submitting}>
-                  Superadmin
-                </Button>
-              </div>
-              <p className="text-[11px] text-heyo-muted">
-                Demo credentials only work when Supabase env vars are unset in local preview.
-              </p>
-            </div>
-          )}
         </Card>
 
         <p className="text-center text-sm text-heyo-muted">

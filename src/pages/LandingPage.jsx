@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -15,8 +15,7 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useAuth } from '../context/AuthContext';
-import { heyoApi } from '../services/heyoApi';
-import { Button, StatusBadge } from '../components/UI';
+import { StatusBadge } from '../components/UI';
 
 const SAMPLE_CARDS = {
   coffee: {
@@ -36,25 +35,10 @@ const SAMPLE_CARDS = {
 };
 
 export function LandingPage() {
-  const { profile, signInDemo, notify } = useAuth();
+  const { profile } = useAuth();
   const [previewKey, setPreviewKey] = useState('coffee');
-  const [demoLoading, setDemoLoading] = useState(false);
-  const navigate = useNavigate();
 
   const card = SAMPLE_CARDS[previewKey];
-
-  const handleTryDemo = async () => {
-    setDemoLoading(true);
-    try {
-      await signInDemo('user');
-      notify('Signed in as Maya Lin (Demo User). Explore freely!');
-      navigate('/dashboard');
-    } catch (err) {
-      notify(err.message, 'error');
-    } finally {
-      setDemoLoading(false);
-    }
-  };
 
   return (
     <div className="overflow-x-hidden">
@@ -106,16 +90,6 @@ export function LandingPage() {
                       Create your intro card
                       <ArrowRight className="h-4 w-4" />
                     </Link>
-                    {heyoApi.mode === 'local-demo' && (
-                      <Button
-                        variant="outline"
-                        size="lg"
-                        onClick={handleTryDemo}
-                        disabled={demoLoading}
-                      >
-                        {demoLoading ? 'Opening demo...' : 'Try interactive demo'}
-                      </Button>
-                    )}
                     <Link
                       to="/scan"
                       className="inline-flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold text-heyo-ink hover:bg-heyo-sand transition-colors"
