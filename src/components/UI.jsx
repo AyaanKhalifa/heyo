@@ -110,7 +110,10 @@ export function Avatar({ name = 'heyo', src = '', size = 'md' }) {
     xl: 'h-20 w-20 text-xl',
   };
 
-  const safe = validateSafeUrl(src);
+  const isSafeUploadedRaster =
+    typeof src === 'string' &&
+    /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(src);
+  const safe = isSafeUploadedRaster ? { valid: true, url: src } : validateSafeUrl(src);
   const initials = (name || 'H')
     .split(/\s+/)
     .filter(Boolean)

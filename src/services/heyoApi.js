@@ -1,4 +1,5 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
+import { fileToSafeImageDataUrl, validateProfilePhotoFile } from '../utils/imageUpload';
 import {
   QR_EXPIRY_OPTIONS,
   sanitizeText,
@@ -103,6 +104,60 @@ export const heyoApi = {
     if (!isSupabaseConfigured) return mockBackend.signOut();
     const { error } = await supabase.auth.signOut();
     if (error) throw new Error(error.message);
+  },
+
+  async uploadProfilePhoto(file) {
+    const validated = await validateProfilePhotoFile(file);
+    if (!isSupabaseConfigured) {
+      const dataUrl = await fileToSafeImageDataUrl(file, validated.mime);
+      return mockBackend.uploadProfilePhoto({
+        dataUrl,
+        randomFileName: validated.randomFileName,
+      });
+    }
+
+    const session = await this.getSession();
+    if (!session) throw new Error('Authentication required.');
+
+    const storagePath = `${session.user.id}/${validated.randomFileName}`;
+    const { error: uploadErr } = await supabase.storage
+      .from('heyo-profile-photos')
+      .upload(storagePath, file, {
+        contentType: validated.mime,
+        upsert: false,
+      });
+    if (uploadErr) throw new Error(uploadErr.message);
+
+    // Clean up old photo if present
+    if (session.profile?.profile_photo_path) {
+      await supabase.storage
+        .from('heyo-profile-photos')
+        .remove([session.profile.profile_photo_path])
+        .catch(() => {});
+    }
+
+    // Generate short-lived signed URL for owner preview
+    const { data: signed } = await supabase.storage
+      .from('heyo-profile-photos')
+      .createSignedUrl(storagePath, 3600);
+
+    return this.updateProfile({
+      profile_photo_path: storagePath,
+      avatar_url: signed?.signedUrl || '',
+    });
+  },
+
+  async removeProfilePhoto() {
+    if (!isSupabaseConfigured) return mockBackend.removeProfilePhoto();
+    const session = await this.getSession();
+    if (!session) throw new Error('Authentication required.');
+    if (session.profile?.profile_photo_path) {
+      await supabase.storage
+        .from('heyo-profile-photos')
+        .remove([session.profile.profile_photo_path])
+        .catch(() => {});
+    }
+    return this.updateProfile({ profile_photo_path: null, avatar_url: '' });
   },
 
   async updateProfile(updates) {
@@ -402,17 +457,42 @@ export const heyoApi = {
 
   async adminGetOverview() {
     if (!isSupabaseConfigured) return mockBackend.adminGetOverview();
-    const { data, error } = await supabase.rpc('admin_get_overview');
+    const { data: overview, error } = await supabase.rpc('admin_get_overview');
     if (error) throw new Error(error.message);
-    return data;
+
+    const [{ data: reports }, { data: reserved }, { data: settings }, auditRes] = await Promise.all([
+      supabase.from('reports').select('*').order('created_at', { ascending: false }),
+      supabase.from('reserved_usernames').select('*'),
+      supabase.from('platform_settings').select('*').eq('id', 1).single(),
+      supabase.rpc('superadmin_get_audit_logs').then((r) => r).catch(() => ({ data: null })),
+    ]);
+
+    return {
+      stats: {
+        total_users: overview.total_users,
+        suspended_users: overview.suspended_users,
+        active_qr_tokens: overview.active_qr_tokens,
+        total_qr_scans: overview.total_qr_scans,
+        open_reports: overview.open_reports,
+        active_pop_sessions: overview.active_pop_sessions,
+      },
+      users: overview.users || [],
+      reports: reports || [],
+      reserved_usernames: reserved || [],
+      platform_settings: settings || {},
+      audit_logs: auditRes?.data || null,
+    };
   },
 
-  async adminSetUserSuspension(targetUserId, suspended) {
-    if (!isSupabaseConfigured) return mockBackend.adminSetUserSuspension(targetUserId, suspended);
-    const { error } = await supabase
-      .from('profiles')
-      .update({ is_suspended: Boolean(suspended) })
-      .eq('id', targetUserId);
+  async adminSetUserSuspension(targetUserId, suspended, reason = 'Moderation review', mfaVerified = false) {
+    if (!isSupabaseConfigured) {
+      return mockBackend.adminSetUserSuspension(targetUserId, suspended, reason, mfaVerified);
+    }
+    const { error } = await supabase.rpc('admin_set_user_suspension', {
+      p_target_user_id: targetUserId,
+      p_suspended: Boolean(suspended),
+      p_reason: sanitizeText(reason, 300),
+    });
     if (error) throw new Error(error.message);
     return true;
   },
@@ -429,14 +509,39 @@ export const heyoApi = {
     return data;
   },
 
-  async adminUpdatePlatformSettings(updates) {
-    if (!isSupabaseConfigured) return mockBackend.adminUpdatePlatformSettings(updates);
+  async adminUpdatePlatformSettings(updates, mfaVerified = false) {
+    if (!isSupabaseConfigured) return mockBackend.adminUpdatePlatformSettings(updates, mfaVerified);
     const { data, error } = await supabase
       .from('platform_settings')
       .update(updates)
       .eq('id', 1)
       .select()
       .single();
+    if (error) throw new Error(error.message);
+    return data;
+  },
+
+  async superadminSetUserRole({ targetUserId, newRole, reason, mfaVerified = false }) {
+    if (!isSupabaseConfigured) {
+      return mockBackend.superadminSetUserRole({ targetUserId, newRole, reason, mfaVerified });
+    }
+    const { data, error } = await supabase.rpc('superadmin_set_user_role', {
+      p_target_user_id: targetUserId,
+      p_new_role: newRole,
+      p_reason: sanitizeText(reason, 300),
+    });
+    if (error) throw new Error(error.message);
+    return data;
+  },
+
+  async superadminInspectUserRecord({ targetUserId, reason, mfaVerified = false }) {
+    if (!isSupabaseConfigured) {
+      return mockBackend.superadminInspectUserRecord({ targetUserId, reason, mfaVerified });
+    }
+    const { data, error } = await supabase.rpc('superadmin_inspect_user_record', {
+      p_target_user_id: targetUserId,
+      p_reason: sanitizeText(reason, 300),
+    });
     if (error) throw new Error(error.message);
     return data;
   },

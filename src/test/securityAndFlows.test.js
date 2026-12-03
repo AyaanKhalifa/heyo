@@ -5,6 +5,7 @@ import App from '../App';
 import { mockBackend } from '../services/mockBackend';
 import { filterProfileByChannel } from '../services/permissions';
 import { decryptVaultNote, encryptVaultNote, generateOpaqueToken } from '../utils/crypto';
+import { validateProfilePhotoFile } from '../utils/imageUpload';
 import { hashCoordinatesTo10mCell, hashVenueBeacon } from '../utils/proximity';
 import { validateSafeUrl, validateUsername } from '../utils/validation';
 
@@ -189,5 +190,82 @@ describe('HEYO Security & Validation Rules', () => {
     const beacon1 = await hashVenueBeacon('BlueCafe-Table3');
     const beacon2 = await hashVenueBeacon('bluecafe-table3');
     expect(beacon1).toBe(beacon2);
+  });
+
+  it('isolates hidden 8-digit user IDs from normal users and enforces Admin vs Superadmin MFA + audit logs', async () => {
+    const signupRes = await mockBackend.signUp({
+      email: 'newperson@example.com',
+      password: 'password123',
+      username: 'newperson_quiet',
+      displayName: 'New Person',
+    });
+    // Standard users MUST NEVER receive admin_user_id
+    expect(signupRes.profile.admin_user_id).toBeUndefined();
+    const session = await mockBackend.getSession();
+    expect(session.profile.admin_user_id).toBeUndefined();
+
+    // Admin can view 8-digit IDs but CANNOT view audit logs or change roles or platform settings
+    await mockBackend.signInDemo('admin');
+    const adminOverview = await mockBackend.adminGetOverview();
+    const newUserRow = adminOverview.users.find((u) => u.username === 'newperson_quiet');
+    expect(newUserRow.admin_user_id).toMatch(/^[0-9]{8}$/);
+    expect(adminOverview.audit_logs).toBeNull();
+
+    await expect(
+      mockBackend.superadminSetUserRole({
+        targetUserId: newUserRow.id,
+        newRole: 'admin',
+        reason: 'Attempted escalation',
+        mfaVerified: true,
+      })
+    ).rejects.toThrow(/Superadmin/i);
+
+    await expect(
+      mockBackend.adminUpdatePlatformSettings({ maintenance_mode: true }, true)
+    ).rejects.toThrow(/Super Admins/i);
+
+    // Superadmin requires MFA verification + reason for role management & record inspection
+    await mockBackend.signInDemo('superadmin');
+    await expect(
+      mockBackend.superadminSetUserRole({
+        targetUserId: newUserRow.id,
+        newRole: 'admin',
+        reason: 'Valid reason',
+        mfaVerified: false,
+      })
+    ).rejects.toThrow(/MFA/i);
+
+    await mockBackend.superadminSetUserRole({
+      targetUserId: newUserRow.id,
+      newRole: 'admin',
+      reason: 'Promote verified safety steward',
+      mfaVerified: true,
+    });
+
+    const inspected = await mockBackend.superadminInspectUserRecord({
+      targetUserId: newUserRow.id,
+      reason: 'Safety audit check #101',
+      mfaVerified: true,
+    });
+    expect(inspected.admin_user_id).toBe(newUserRow.admin_user_id);
+    expect(inspected.passwordHash).toBeUndefined();
+
+    const superOverview = await mockBackend.adminGetOverview();
+    expect(superOverview.audit_logs[0].action).toBe('INSPECT_USER_RECORD');
+    expect(superOverview.audit_logs[0].mfa_verified).toBe(true);
+    expect(superOverview.audit_logs[1].action).toBe('ROLE_CHANGED:ADMIN');
+  });
+
+  it('validates image magic bytes and rejects spoofed non-image files', async () => {
+    const spoofed = new File(['<script>alert(1)</script>'], 'evil.png', { type: 'image/png' });
+    await expect(
+      validateProfilePhotoFile(spoofed, { skipDimensionCheck: true })
+    ).rejects.toThrow(/JPG, PNG, and WebP/i);
+
+    const pngHeader = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+    const validPng = new File([pngHeader], 'avatar.png', { type: 'image/png' });
+    const res = await validateProfilePhotoFile(validPng, { skipDimensionCheck: true });
+    expect(res.mime).toBe('image/png');
+    expect(res.randomFileName).toMatch(/\.png$/);
   });
 });

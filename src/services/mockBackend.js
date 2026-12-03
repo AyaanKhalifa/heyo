@@ -13,6 +13,34 @@ const SESSION_KEY = 'heyo_local_session_v1';
 
 const nowIso = (offsetMs = 0) => new Date(Date.now() + offsetMs).toISOString();
 
+function generateUnique8DigitId(existingDirectory = []) {
+  const taken = new Set(existingDirectory.map((entry) => entry.admin_user_id));
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    const arr = new Uint32Array(1);
+    globalThis.crypto.getRandomValues(arr);
+    const candidate = String(10000000 + (arr[0] % 90000000));
+    if (!taken.has(candidate)) {
+      return candidate;
+    }
+  }
+  throw new Error('Could not generate a unique 8-digit admin user ID.');
+}
+
+function appendAuditLog(db, { actor, action, targetUserId = null, reason = '', mfaVerified = false }) {
+  if (!Array.isArray(db.audit_logs)) db.audit_logs = [];
+  db.audit_logs.unshift({
+    id: `aud-${generateOpaqueToken(8)}`,
+    actor_id: actor.id,
+    actor_username: actor.username,
+    actor_role: actor.role,
+    action: sanitizeText(action, 80),
+    target_user_id: targetUserId,
+    reason: sanitizeText(reason, 300),
+    mfa_verified: Boolean(mfaVerified),
+    created_at: nowIso(),
+  });
+}
+
 function createInitialDb() {
   const superadminId = 'usr-superadmin-1';
   const adminId = 'usr-admin-2';
@@ -295,8 +323,32 @@ function createInitialDb() {
     },
   ];
 
+  const admin_directory = [
+    { user_id: mayaId, admin_user_id: '48273106', created_at: nowIso(-86400000 * 14) },
+    { user_id: liamId, admin_user_id: '61940258', created_at: nowIso(-86400000 * 10) },
+    { user_id: soraId, admin_user_id: '73518924', created_at: nowIso(-86400000 * 6) },
+    { user_id: adminId, admin_user_id: '20495817', created_at: nowIso(-86400000 * 25) },
+    { user_id: superadminId, admin_user_id: '10042891', created_at: nowIso(-86400000 * 40) },
+  ];
+
+  const audit_logs = [
+    {
+      id: 'aud-seed-1',
+      actor_id: superadminId,
+      actor_username: 'heyo',
+      actor_role: 'superadmin',
+      action: 'PLATFORM_INITIALIZED',
+      target_user_id: null,
+      reason: 'Initial RBAC and hidden directory baseline',
+      mfa_verified: true,
+      created_at: nowIso(-86400000 * 2),
+    },
+  ];
+
   return {
     profiles,
+    admin_directory,
+    audit_logs,
     sharing_permissions,
     qr_tokens,
     qr_scans,
@@ -326,7 +378,24 @@ function loadDb() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
       return initial;
     }
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    // Ensure hidden admin_directory & audit_logs exist on migrated local stores
+    if (!Array.isArray(parsed.admin_directory)) {
+      parsed.admin_directory = [];
+    }
+    for (const p of parsed.profiles || []) {
+      if (!parsed.admin_directory.some((entry) => entry.user_id === p.id)) {
+        parsed.admin_directory.push({
+          user_id: p.id,
+          admin_user_id: generateUnique8DigitId(parsed.admin_directory),
+          created_at: p.created_at || nowIso(),
+        });
+      }
+    }
+    if (!Array.isArray(parsed.audit_logs)) {
+      parsed.audit_logs = [];
+    }
+    return parsed;
   } catch {
     return createInitialDb();
   }
@@ -463,6 +532,11 @@ export const mockBackend = {
     };
 
     db.profiles.push(newProfile);
+    db.admin_directory.push({
+      user_id: id,
+      admin_user_id: generateUnique8DigitId(db.admin_directory),
+      created_at: nowIso(),
+    });
     db.sharing_permissions[id] = mergePermissions(DEFAULT_PERMISSIONS);
     saveDb(db);
     setSessionUserId(id);
@@ -516,6 +590,35 @@ export const mockBackend = {
 
   async signOut() {
     setSessionUserId(null);
+  },
+
+  async uploadProfilePhoto({ dataUrl, randomFileName }) {
+    const db = loadDb();
+    const uid = getSessionUserId();
+    if (!uid) throw new Error('Authentication required.');
+    if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(dataUrl || ''))) {
+      throw new Error('Only validated JPG, PNG, and WebP images are permitted.');
+    }
+    const idx = db.profiles.findIndex((p) => p.id === uid);
+    if (idx === -1) throw new Error('Profile not found.');
+    db.profiles[idx].profile_photo_path = `${uid}/${sanitizeText(randomFileName, 80)}`;
+    db.profiles[idx].avatar_url = dataUrl;
+    db.profiles[idx].updated_at = nowIso();
+    saveDb(db);
+    return sanitizeProfileForOwner(db.profiles[idx]);
+  },
+
+  async removeProfilePhoto() {
+    const db = loadDb();
+    const uid = getSessionUserId();
+    if (!uid) throw new Error('Authentication required.');
+    const idx = db.profiles.findIndex((p) => p.id === uid);
+    if (idx === -1) throw new Error('Profile not found.');
+    db.profiles[idx].profile_photo_path = null;
+    db.profiles[idx].avatar_url = '';
+    db.profiles[idx].updated_at = nowIso();
+    saveDb(db);
+    return sanitizeProfileForOwner(db.profiles[idx]);
   },
 
   async updateProfile(updates) {
@@ -597,6 +700,7 @@ export const mockBackend = {
     if (!uid) throw new Error('Authentication required.');
 
     db.profiles = db.profiles.filter((p) => p.id !== uid);
+    db.admin_directory = db.admin_directory.filter((d) => d.user_id !== uid);
     delete db.sharing_permissions[uid];
     db.qr_tokens = db.qr_tokens.filter((t) => t.owner_id !== uid);
     db.qr_scans = db.qr_scans.filter((s) => s.owner_id !== uid);
@@ -1116,13 +1220,20 @@ export const mockBackend = {
       throw new Error('Forbidden: Admin or Superadmin role required.');
     }
 
-    // Notice: Never returns private short_intro, social_links, conversation_starters, or plaintext vault notes!
+    const dirMap = Object.fromEntries(
+      (db.admin_directory || []).map((entry) => [entry.user_id, entry.admin_user_id])
+    );
+
+    // Notice: Exposes hidden 8-digit admin_user_id ONLY to Admins/Superadmins.
+    // Never returns private short_intro, social_links, conversation_starters, or plaintext vault notes!
     const users = db.profiles.map((p) => ({
       id: p.id,
+      admin_user_id: dirMap[p.id] || '00000000',
       username: p.username,
       role: p.role,
       is_suspended: p.is_suspended,
       private_mode: p.private_mode,
+      has_photo: Boolean(p.profile_photo_path || p.avatar_url),
       has_e2ee_vault: Boolean(p.encrypted_vault_note),
       created_at: p.created_at,
     }));
@@ -1151,10 +1262,21 @@ export const mockBackend = {
       })),
       platform_settings: db.platform_settings,
       contact_messages: db.contact_messages,
+      // Only Super Admins can read security audit logs
+      audit_logs:
+        actor.role === 'superadmin'
+          ? (db.audit_logs || []).map((log) => ({
+              ...log,
+              target_username: log.target_user_id
+                ? db.profiles.find((p) => p.id === log.target_user_id)?.username || 'unknown'
+                : null,
+              target_admin_user_id: log.target_user_id ? dirMap[log.target_user_id] || null : null,
+            }))
+          : null,
     };
   },
 
-  async adminSetUserSuspension(targetUserId, suspended) {
+  async adminSetUserSuspension(targetUserId, suspended, reason = 'Moderation review', mfaVerified = false) {
     const db = loadDb();
     const uid = getSessionUserId();
     const actor = db.profiles.find((p) => p.id === uid);
@@ -1164,7 +1286,18 @@ export const mockBackend = {
     const target = db.profiles.find((p) => p.id === targetUserId);
     if (!target) throw new Error('User not found.');
     if (target.role === 'superadmin') throw new Error('Cannot suspend a superadmin account.');
+    if (target.role === 'admin' && actor.role !== 'superadmin') {
+      throw new Error('Forbidden: Only a superadmin can suspend or restore an admin account.');
+    }
     target.is_suspended = Boolean(suspended);
+    target.updated_at = nowIso();
+    appendAuditLog(db, {
+      actor,
+      action: suspended ? 'USER_SUSPENDED' : 'USER_REINSTATED',
+      targetUserId,
+      reason: reason || 'Moderation review',
+      mfaVerified,
+    });
     saveDb(db);
     return true;
   },
@@ -1182,16 +1315,25 @@ export const mockBackend = {
     report.reviewed_by = uid;
     report.resolution_note = sanitizeText(resolutionNote, 300);
     report.updated_at = nowIso();
+    appendAuditLog(db, {
+      actor,
+      action: `REPORT_STATUS:${status.toUpperCase()}`,
+      targetUserId: report.reported_user_id || null,
+      reason: resolutionNote || `Report ${reportId} marked ${status}`,
+    });
     saveDb(db);
     return report;
   },
 
-  async adminUpdatePlatformSettings(updates) {
+  async adminUpdatePlatformSettings(updates, mfaVerified = false) {
     const db = loadDb();
     const uid = getSessionUserId();
     const actor = db.profiles.find((p) => p.id === uid);
-    if (!actor || !['admin', 'superadmin'].includes(actor.role)) {
-      throw new Error('Forbidden: Admin role required.');
+    if (!actor || actor.role !== 'superadmin') {
+      throw new Error('Forbidden: Only Super Admins can change platform-wide settings.');
+    }
+    if (!mfaVerified) {
+      throw new Error('Super Admin MFA & re-authentication required before modifying platform settings.');
     }
     db.platform_settings = {
       ...db.platform_settings,
@@ -1209,11 +1351,95 @@ export const mockBackend = {
       updated_by: uid,
       updated_at: nowIso(),
     };
+    appendAuditLog(db, {
+      actor,
+      action: 'PLATFORM_SETTINGS_UPDATED',
+      reason: `Maintenance=${db.platform_settings.maintenance_mode}, POP=${db.platform_settings.pop_global_enabled}`,
+      mfaVerified,
+    });
     saveDb(db);
     return db.platform_settings;
   },
 
-  async superadminAssignReservedUsername({ targetUserId, shortUsername, note = '' }) {
+  async superadminSetUserRole({ targetUserId, newRole, reason, mfaVerified = false }) {
+    const db = loadDb();
+    const uid = getSessionUserId();
+    const actor = db.profiles.find((p) => p.id === uid);
+    if (!actor || actor.role !== 'superadmin') {
+      throw new Error('Forbidden: Superadmin role required.');
+    }
+    if (!mfaVerified) {
+      throw new Error('Super Admin MFA & re-authentication required for role management.');
+    }
+    if (!['user', 'admin', 'superadmin'].includes(newRole)) {
+      throw new Error('Invalid role.');
+    }
+    if (!reason || reason.trim().length < 5) {
+      throw new Error('A clear audit reason (min 5 characters) is required for role changes.');
+    }
+    const target = db.profiles.find((p) => p.id === targetUserId);
+    if (!target) throw new Error('Target user not found.');
+    if (target.id === actor.id && newRole !== 'superadmin') {
+      throw new Error('Cannot demote your own superadmin account.');
+    }
+
+    target.role = newRole;
+    target.updated_at = nowIso();
+    appendAuditLog(db, {
+      actor,
+      action: `ROLE_CHANGED:${newRole.toUpperCase()}`,
+      targetUserId,
+      reason,
+      mfaVerified,
+    });
+    saveDb(db);
+    return sanitizeProfileForOwner(target);
+  },
+
+  async superadminInspectUserRecord({ targetUserId, reason, mfaVerified = false }) {
+    const db = loadDb();
+    const uid = getSessionUserId();
+    const actor = db.profiles.find((p) => p.id === uid);
+    if (!actor || actor.role !== 'superadmin') {
+      throw new Error('Forbidden: Superadmin role required.');
+    }
+    if (!mfaVerified) {
+      throw new Error('Super Admin MFA & re-authentication required before inspecting user records.');
+    }
+    if (!reason || reason.trim().length < 5) {
+      throw new Error('An explicit audit reason (min 5 characters) is required before inspecting a user record.');
+    }
+    const target = db.profiles.find((p) => p.id === targetUserId);
+    if (!target) throw new Error('Target user not found.');
+
+    const dirEntry = (db.admin_directory || []).find((d) => d.user_id === targetUserId);
+    appendAuditLog(db, {
+      actor,
+      action: 'INSPECT_USER_RECORD',
+      targetUserId,
+      reason,
+      mfaVerified,
+    });
+    saveDb(db);
+
+    // Never exposes passwordHash, auth tokens, or plaintext E2EE vault notes
+    return {
+      id: target.id,
+      admin_user_id: dirEntry?.admin_user_id || '00000000',
+      username: target.username,
+      display_name: target.display_name,
+      role: target.role,
+      account_status: target.is_suspended ? 'suspended' : 'active',
+      private_mode: target.private_mode,
+      pop_enabled: target.pop_enabled,
+      has_profile_photo: Boolean(target.profile_photo_path || target.avatar_url),
+      has_e2ee_vault: Boolean(target.encrypted_vault_note),
+      created_at: target.created_at,
+      updated_at: target.updated_at,
+    };
+  },
+
+  async superadminAssignReservedUsername({ targetUserId, shortUsername, note = '', mfaVerified = true }) {
     const db = loadDb();
     const uid = getSessionUserId();
     const actor = db.profiles.find((p) => p.id === uid);
@@ -1250,6 +1476,13 @@ export const mockBackend = {
 
     target.username = check.normalized;
     target.updated_at = nowIso();
+    appendAuditLog(db, {
+      actor,
+      action: `RESERVED_HANDLE_ASSIGNED:@${check.normalized}`,
+      targetUserId,
+      reason: note || `Assigned @${check.normalized}`,
+      mfaVerified,
+    });
     saveDb(db);
     return record;
   },

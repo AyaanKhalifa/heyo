@@ -1,13 +1,15 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { KeyRound, Lock, Plus, Save, ShieldCheck, Trash2, Unlock } from 'lucide-react';
+import { KeyRound, Lock, Plus, Save, ShieldCheck, Trash2, Unlock, Upload } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { heyoApi } from '../services/heyoApi';
 import { decryptVaultNote, encryptVaultNote } from '../utils/crypto';
 import { parseTagList, validateSafeUrl, validateUsername } from '../utils/validation';
 import { Alert, Avatar, Button, Card } from '../components/UI';
 
 export function EditProfilePage() {
-  const { profile, updateProfile, notify } = useAuth();
+  const { profile, updateProfile, refreshSession, notify } = useAuth();
+  const fileInputRef = useRef(null);
 
   const [username, setUsername] = useState(profile?.username || '');
   const [displayName, setDisplayName] = useState(profile?.display_name || '');
@@ -31,8 +33,45 @@ export function EditProfilePage() {
 
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
 
   const isReservedShort = (profile?.username || '').length <= 6;
+  const isUploadedRaster =
+    typeof avatarUrl === 'string' &&
+    /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(avatarUrl);
+
+  const handlePhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError('');
+    setPhotoBusy(true);
+    try {
+      const updated = await heyoApi.uploadProfilePhoto(file);
+      setAvatarUrl(updated.avatar_url || '');
+      await refreshSession();
+      notify('Profile photo uploaded privately (JPG/PNG/WebP verified).');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    setError('');
+    setPhotoBusy(true);
+    try {
+      await heyoApi.removeProfilePhoto();
+      setAvatarUrl('');
+      await refreshSession();
+      notify('Profile photo removed.');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -43,8 +82,12 @@ export function EditProfilePage() {
     });
     if (!uCheck.valid) return setError(uCheck.error);
 
-    const avCheck = validateSafeUrl(avatarUrl);
-    if (!avCheck.valid) return setError(`Profile picture URL: ${avCheck.error}`);
+    let nextAvatarUrl = avatarUrl;
+    if (!isUploadedRaster) {
+      const avCheck = validateSafeUrl(avatarUrl);
+      if (!avCheck.valid) return setError(`Profile picture URL: ${avCheck.error}`);
+      nextAvatarUrl = avCheck.url;
+    }
 
     const validLinks = [];
     for (const item of socialLinks) {
@@ -59,7 +102,7 @@ export function EditProfilePage() {
       await updateProfile({
         username: uCheck.normalized,
         display_name: displayName,
-        avatar_url: avCheck.url,
+        avatar_url: nextAvatarUrl,
         short_intro: shortIntro,
         interests: parseTagList(interestsText, 12, 32),
         hobbies: parseTagList(hobbiesText, 12, 32),
@@ -131,20 +174,45 @@ export function EditProfilePage() {
 
       <form onSubmit={handleSaveProfile} className="space-y-6">
         <Card className="space-y-5">
-          <div className="flex items-center gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
             <Avatar name={displayName || username} src={avatarUrl} size="xl" />
-            <div className="flex-1 space-y-2">
-              <label htmlFor="avatar-url" className="block text-xs font-semibold uppercase tracking-wider text-heyo-muted">
-                Profile Picture URL (optional, https:// only)
-              </label>
-              <input
-                id="avatar-url"
-                type="url"
-                value={avatarUrl}
-                onChange={(e) => setAvatarUrl(e.target.value)}
-                placeholder="https://example.com/your-photo.jpg"
-                className="w-full rounded-2xl border border-heyo-border bg-heyo-canvas px-4 py-2 text-sm focus:border-heyo-coral focus:outline-none"
-              />
+            <div className="flex-1 space-y-2.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-heyo-muted">
+                Profile Photo (Private Storage · JPG, PNG, or WebP · Max 2 MB)
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handlePhotoUpload}
+                  className="hidden"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={photoBusy}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  {photoBusy ? 'Uploading...' : avatarUrl ? 'Replace photo' : 'Upload photo'}
+                </Button>
+                {avatarUrl && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={photoBusy}
+                    onClick={handleRemovePhoto}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Remove photo
+                  </Button>
+                )}
+              </div>
+              <p className="text-[11px] text-heyo-muted">
+                Shared only when you enable <strong>Profile Picture</strong> in Privacy & Sharing Settings.
+              </p>
             </div>
           </div>
 

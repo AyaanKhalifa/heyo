@@ -53,6 +53,7 @@ When `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are omitted, the app runs 
    - `supabase/migrations/001_initial_schema.sql`
    - `supabase/migrations/002_rls_policies.sql`
    - `supabase/migrations/003_functions_and_rpcs.sql`
+   - `supabase/migrations/004_photos_hidden_ids_audit.sql` (private photo bucket, hidden 8-digit admin IDs, append-only audit logs)
    - `supabase/seed.sql` (optional initial reserved handles)
 2. Deploy the rate-limited QR Edge Function if using edge routing:
    ```bash
