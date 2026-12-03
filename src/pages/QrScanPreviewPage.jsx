@@ -134,26 +134,6 @@ export function QrScanPreviewPage() {
               <Search className="h-4 w-4" /> Verify & Open Intro Card
             </Button>
           </form>
-
-          {heyoApi.mode === 'local-demo' && (
-            <div className="border-t border-heyo-border pt-4 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-heyo-muted">Want to test how scanning looks?</span>
-              <div className="flex gap-3">
-                <Link
-                  to="/scan/demo_live_token_maya_intro_9f8e7d6c5b4a"
-                  className="font-semibold text-heyo-coral hover:underline"
-                >
-                  Test valid scan
-                </Link>
-                <Link
-                  to="/scan/demo_expired_token_maya_88a77b66c55d"
-                  className="font-semibold text-heyo-muted hover:underline"
-                >
-                  Test expired scan
-                </Link>
-              </div>
-            </div>
-          )}
         </Card>
       </div>
     );

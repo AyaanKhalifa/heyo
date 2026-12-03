@@ -207,7 +207,7 @@ export function PopPage() {
 
       {/* Quick Popup Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div>
           {isVisible && (
             <Button
               variant="secondary"
@@ -218,27 +218,6 @@ export function PopPage() {
               }}
             >
               Open Floating Popup
-            </Button>
-          )}
-          {heyoApi.mode === 'local-demo' && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  const updated = await simulatePopPing();
-                  setPopState(updated);
-                  notify('Incoming POP hello simulated!');
-                } catch (err) {
-                  notify(err.message, 'error');
-                } finally {
-                  setBusy(false);
-                }
-              }}
-              disabled={busy || popState?.global_enabled === false}
-            >
-              Test Incoming Popup
             </Button>
           )}
         </div>

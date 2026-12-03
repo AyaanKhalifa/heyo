@@ -332,11 +332,6 @@ export function Layout({ children }) {
                         Sharing Permissions
                       </Link>
                     </li>
-                    <li>
-                      <Link to="/u/liam_walks_slow" className="text-heyo-ink/80 hover:text-heyo-coral">
-                        Example Public Card
-                      </Link>
-                    </li>
                   </>
                 ) : (
                   <>
@@ -350,30 +345,14 @@ export function Layout({ children }) {
                         Log in
                       </Link>
                     </li>
-                    <li>
-                      <Link to="/u/liam_walks_slow" className="text-heyo-ink/80 hover:text-heyo-coral">
-                        Example Public Card
-                      </Link>
-                    </li>
                   </>
                 )}
               </ul>
             </div>
           </div>
 
-          <div className="mt-10 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-heyo-border pt-6 text-xs text-heyo-muted">
-            <p>© {new Date().getFullYear()} heyo. — Everyone deserves an easier way to say hello.</p>
-            <div className="flex items-center gap-4">
-              <span className="inline-flex items-center gap-1">
-                <Shield className="h-3.5 w-3.5 text-heyo-sage" /> Private by default
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <QrCode className="h-3.5 w-3.5 text-heyo-coral" /> Ephemeral tokens
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <UserCheck className="h-3.5 w-3.5 text-heyo-sage" /> Mutual consent
-              </span>
-            </div>
+          <div className="mt-10 border-t border-heyo-border pt-6 text-xs text-heyo-muted text-center sm:text-left">
+            <p>© {new Date().getFullYear()} heyo. — Say hello, naturally.</p>
           </div>
         </div>
       </footer>

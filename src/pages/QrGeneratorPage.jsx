@@ -170,12 +170,12 @@ export function QrGeneratorPage() {
             </Button>
           </form>
 
-          <Alert type="privacy" title="How token security works">
-            The QR contains only an opaque 192-bit random URL (<span className="font-mono">/scan/&lt;token&gt;</span>). The server checks expiry, revocation, block list, and your{' '}
+          <Alert type="privacy" title="Private by design">
+            No personal details are stored inside the QR code itself. Only the fields you allow in{' '}
             <Link to="/privacy" className="underline font-semibold">
               QR permissions
             </Link>{' '}
-            on every scan.
+            are shown until the timer ends or you revoke it.
           </Alert>
         </Card>
 

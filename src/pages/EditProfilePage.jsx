@@ -431,14 +431,13 @@ export function EditProfilePage() {
           <div>
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-heyo-sage">
               <Lock className="h-3.5 w-3.5" />
-              End-to-End Encrypted (Web Crypto AES-256-GCM)
+              Encrypted in your browser
             </span>
             <h2 className="mt-1 font-display text-xl font-bold text-heyo-ink">
-              Personal Private Vault Note
+              Personal Private Note
             </h2>
             <p className="mt-1 text-xs text-heyo-muted max-w-2xl">
-              Encrypted in your browser using PBKDF2-SHA256 + AES-GCM before storage. Unlike standard profile fields (which the server must read to display on QR/POP cards),{' '}
-              <strong className="text-heyo-ink">neither administrators nor our database can decrypt this note</strong> without your passphrase.
+              Locked with your personal passphrase before saving, so only you can read it.
             </p>
           </div>
           {profile?.encrypted_vault_note && (

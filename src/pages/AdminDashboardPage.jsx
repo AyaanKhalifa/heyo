@@ -246,7 +246,7 @@ export function AdminDashboardPage() {
             </StatusBadge>
           </div>
           <p className="mt-1 text-sm text-heyo-muted">
-            Hidden 8-digit numeric IDs are isolated in <code className="font-mono">admin_directory</code> and never exposed to standard users.
+            Manage user accounts, internal 8-digit user IDs, safety reports, and platform controls.
           </p>
         </div>
       </div>

@@ -163,11 +163,6 @@ export function SignUpPage() {
             Log in
           </Link>
         </p>
-
-        <div className="flex items-center justify-center gap-1.5 text-xs text-heyo-muted">
-          <Lock className="h-3.5 w-3.5" />
-          Backend PostgreSQL constraints enforce username length & uniqueness.
-        </div>
       </div>
     </div>
   );

@@ -183,11 +183,11 @@ export function PopFloatingPopup() {
                   <div className="flex items-center gap-1.5">
                     <h2 className="font-display text-sm font-bold text-heyo-ink">heyo. POP</h2>
                     <span className="inline-flex items-center gap-1 rounded-full bg-heyo-sageSoft px-2 py-0.5 text-[10px] font-semibold text-heyo-sage">
-                      <Wifi className="h-2.5 w-2.5" /> Internet ~10m
+                      <Wifi className="h-2.5 w-2.5" /> ~10m Nearby
                     </span>
                   </div>
                   <p className="text-[11px] text-heyo-muted">
-                    Visible as {popSnapshot?.my_session?.ephemeral_alias || 'Ephemeral Alias'} · No Bluetooth
+                    Visible as {popSnapshot?.my_session?.ephemeral_alias || 'Ephemeral Alias'}
                   </p>
                 </div>
               </div>
@@ -244,18 +244,8 @@ export function PopFloatingPopup() {
                     <div className="rounded-2xl border border-dashed border-heyo-border bg-heyo-canvas/50 p-5 text-center space-y-2">
                       <p className="text-xs font-semibold text-heyo-ink">No pending POP hellos</p>
                       <p className="text-[11px] text-heyo-muted">
-                        When another opted-in user asks to connect, their anonymous alias appears here.
+                        When someone nearby asks to say hello, it appears here.
                       </p>
-                      {heyoApi.mode === 'local-demo' && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={simulatePopPing}
-                          disabled={busy}
-                        >
-                          <Sparkles className="h-3.5 w-3.5" /> Simulate incoming hello
-                        </Button>
-                      )}
                     </div>
                   ) : (
                     incoming.map((req) => (

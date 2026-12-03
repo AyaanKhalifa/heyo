@@ -52,24 +52,13 @@ export function LandingPage() {
               transition={{ duration: 0.45 }}
               className="lg:col-span-7 space-y-6"
             >
-              <div className="inline-flex flex-wrap items-center gap-2">
-                <StatusBadge tone="coral">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Built for introverts & thoughtful humans
-                </StatusBadge>
-                <StatusBadge tone="sage">
-                  <Lock className="h-3.5 w-3.5" />
-                  Private by default
-                </StatusBadge>
-              </div>
-
               <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-heyo-ink leading-[1.08]">
                 Say hello, <span className="text-heyo-coral italic font-semibold">naturally.</span>
               </h1>
 
               <p className="max-w-xl text-base sm:text-lg leading-relaxed text-heyo-muted">
-                Starting a conversation in real life shouldn’t feel like a cold pitch or an interrogation.{' '}
-                <strong className="font-semibold text-heyo-ink">heyo.</strong> lets you share only what you choose—via a 10-to-120 second QR code or gentle opt-in proximity—so two people have an easy place to begin.
+                Starting a conversation in real life shouldn’t feel awkward.{' '}
+                <strong className="font-semibold text-heyo-ink">heyo.</strong> lets you share only what you choose—through a temporary QR code or opt-in nearby discovery—so two people have an easy place to begin.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -92,28 +81,13 @@ export function LandingPage() {
                     </Link>
                     <Link
                       to="/scan"
-                      className="inline-flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold text-heyo-ink hover:bg-heyo-sand transition-colors"
+                      className="inline-flex items-center gap-2 rounded-2xl border border-heyo-border bg-heyo-surface px-5 py-3.5 text-sm font-semibold text-heyo-ink hover:bg-heyo-sand transition-colors"
                     >
                       <QrCode className="h-4 w-4 text-heyo-coral" />
                       Scan a QR
                     </Link>
                   </>
                 )}
-              </div>
-
-              <div className="grid grid-cols-3 gap-4 pt-4 border-t border-heyo-border max-w-lg">
-                <div>
-                  <p className="font-display text-lg font-bold text-heyo-ink">10–120s</p>
-                  <p className="text-xs text-heyo-muted">Auto-expiring QR</p>
-                </div>
-                <div>
-                  <p className="font-display text-lg font-bold text-heyo-ink">Zero PII</p>
-                  <p className="text-xs text-heyo-muted">Inside QR tokens</p>
-                </div>
-                <div>
-                  <p className="font-display text-lg font-bold text-heyo-ink">2-Way Yes</p>
-                  <p className="text-xs text-heyo-muted">Required for POP</p>
-                </div>
               </div>
             </motion.div>
 
@@ -158,7 +132,7 @@ export function LandingPage() {
                   </div>
                   <div className="rounded-2xl border border-heyo-border bg-heyo-canvas p-2">
                     <QRCodeSVG
-                      value={`${window.location.origin}/scan/demo_live_token_maya_intro_9f8e7d6c5b4a`}
+                      value={window.location.origin}
                       size={58}
                       bgColor="#FAF7F2"
                       fgColor="#1C1917"
@@ -200,12 +174,7 @@ export function LandingPage() {
                     <ShieldCheck className="h-3.5 w-3.5" />
                     Social links hidden here
                   </span>
-                  <Link
-                    to="/scan/demo_live_token_maya_intro_9f8e7d6c5b4a"
-                    className="font-semibold text-heyo-coral hover:underline"
-                  >
-                    Test live scan →
-                  </Link>
+                  <span>Expires in 60s</span>
                 </div>
               </div>
             </motion.div>
@@ -280,7 +249,7 @@ export function LandingPage() {
                 </li>
                 <li className="flex items-center gap-2">
                   <MessageCircleHeart className="h-4 w-4 text-heyo-sage shrink-0" />
-                  Web prototype today, native BLE proximity architecture planned
+                  Turn ON or OFF anytime in one tap
                 </li>
               </ul>
               <div className="mt-6">
@@ -302,15 +271,11 @@ export function LandingPage() {
           <div className="rounded-3xl border border-heyo-border bg-heyo-ink px-6 py-10 sm:px-12 sm:py-14 text-white">
             <div className="grid gap-8 lg:grid-cols-12 items-center">
               <div className="lg:col-span-7 space-y-4">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-heyo-amber">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  Privacy Promise
-                </span>
                 <h2 className="font-display text-3xl sm:text-4xl font-bold leading-tight">
-                  Built on honest, verifiable privacy—not marketing slogans.
+                  Private by default. Yours to control.
                 </h2>
                 <p className="text-sm sm:text-base leading-relaxed text-stone-300">
-                  Every user profile starts private by default. Row Level Security guards database rows, external links enforce strict <code className="text-heyo-amber">https://</code> checks, and sensitive personal vault notes use browser-side Web Crypto AES-256-GCM encryption so administrators cannot read them.
+                  Every account starts private. Choose field-by-field what appears on a temporary QR scan or a mutual POP introduction, revoke access anytime, and delete your account whenever you wish.
                 </p>
               </div>
               <div className="lg:col-span-5 flex flex-col sm:flex-row lg:flex-col gap-3">
