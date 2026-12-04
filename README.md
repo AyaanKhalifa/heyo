@@ -49,12 +49,7 @@ When `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are omitted, the app runs 
 
 ## Supabase Backend Setup
 
-1. Create a Supabase project and run the SQL files in order in the SQL Editor (or via Supabase CLI):
-   - `supabase/migrations/001_initial_schema.sql`
-   - `supabase/migrations/002_rls_policies.sql`
-   - `supabase/migrations/003_functions_and_rpcs.sql`
-   - `supabase/migrations/004_photos_hidden_ids_audit.sql` (private photo bucket, hidden 8-digit admin IDs, append-only audit logs)
-   - `supabase/seed.sql` (optional initial reserved handles)
+1. Create a Supabase project and run `supabase/reset_and_create.sql` once in the **Supabase SQL Editor**. It sets up all simple tables (`users`, `admin_ids`, `reserved_names`, `qr_codes`, `qr_scans`, `pop_live`, `pop_hellos`, `blocks`, `reports`, `messages`, `audit_logs`, `settings`, `rate_limits`), Row Level Security policies, private `heyo-profile-photos` storage bucket, and RPCs.
 2. Deploy the rate-limited QR Edge Function if using edge routing:
    ```bash
    supabase functions deploy resolve-qr

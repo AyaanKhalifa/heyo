@@ -39,9 +39,9 @@ Deno.serve(async (req) => {
       global: { headers: authHeader ? { Authorization: authHeader } : {} },
     });
 
-    const { data, error } = await supabase.rpc('resolve_qr_token', {
+    const { data, error } = await supabase.rpc('scan_qr', {
       p_token: token,
-      p_client_hint: typeof clientHint === 'string' ? clientHint.slice(0, 80) : 'Web Browser',
+      p_hint: typeof clientHint === 'string' ? clientHint.slice(0, 80) : 'Web Browser',
     });
 
     if (error) {

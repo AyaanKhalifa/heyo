@@ -27,7 +27,7 @@ export const heyoApi = {
 
   async getPlatformSettings() {
     if (!isSupabaseConfigured) return mockBackend.getPlatformSettings();
-    const { data, error } = await supabase.from('platform_settings').select('*').eq('id', 1).single();
+    const { data, error } = await supabase.from('settings').select('*').eq('id', 1).single();
     if (error) throw new Error(error.message);
     return data;
   },
@@ -36,19 +36,20 @@ export const heyoApi = {
     if (!isSupabaseConfigured) return mockBackend.getSession();
     const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
     if (sessionErr) throw new Error(sessionErr.message);
-    const user = sessionData?.session?.user;
-    if (!user) return null;
+    const authUser = sessionData?.session?.user;
+    if (!authUser) return null;
 
-    const [{ data: profile, error: profErr }, { data: permRow }] = await Promise.all([
-      supabase.from('profiles').select('*').eq('id', user.id).single(),
-      supabase.from('sharing_permissions').select('permissions').eq('user_id', user.id).single(),
-    ]);
+    const { data: userRow, error: userErr } = await supabase
+      .from('users')
+      .select('*')
+      .eq('id', authUser.id)
+      .single();
 
-    if (profErr) throw new Error(profErr.message);
+    if (userErr) throw new Error(userErr.message);
     return {
-      user: { id: user.id, email: user.email },
-      profile,
-      permissions: mergePermissions(permRow?.permissions),
+      user: { id: authUser.id, email: authUser.email },
+      profile: userRow,
+      permissions: mergePermissions(userRow?.permissions),
     };
   },
 
@@ -82,27 +83,23 @@ export const heyoApi = {
       throw new Error('Account created! Please check your email and click the confirmation link, then log in.');
     }
 
-    // Ensure profile + sharing_permissions exist if trigger wasn't applied
-    const { data: existingProfile } = await supabase
-      .from('profiles')
+    // Ensure user row exists if trigger wasn't applied
+    const { data: existingUser } = await supabase
+      .from('users')
       .select('id')
       .eq('id', user.id)
       .maybeSingle();
 
-    if (!existingProfile) {
-      const { error: profError } = await supabase.from('profiles').insert({
+    if (!existingUser) {
+      const { error: profError } = await supabase.from('users').insert({
         id: user.id,
         username: userCheck.normalized,
         display_name: cleanDisplayName,
+        permissions: DEFAULT_PERMISSIONS,
         private_mode: true,
         pop_enabled: false,
       });
       if (profError) throw new Error(profError.message);
-
-      await supabase.from('sharing_permissions').upsert({
-        user_id: user.id,
-        permissions: DEFAULT_PERMISSIONS,
-      });
     }
 
     return this.getSession();
@@ -193,7 +190,7 @@ export const heyoApi = {
     }
 
     const { data, error } = await supabase
-      .from('profiles')
+      .from('users')
       .update(updates)
       .eq('id', session.user.id)
       .select()
@@ -208,8 +205,9 @@ export const heyoApi = {
     if (!session) throw new Error('Authentication required.');
     const merged = mergePermissions(nextPermissions);
     const { error } = await supabase
-      .from('sharing_permissions')
-      .upsert({ user_id: session.user.id, permissions: merged, updated_at: new Date().toISOString() });
+      .from('users')
+      .update({ permissions: merged, updated_at: new Date().toISOString() })
+      .eq('id', session.user.id);
     if (error) throw new Error(error.message);
     return merged;
   },
@@ -218,7 +216,7 @@ export const heyoApi = {
     if (!isSupabaseConfigured) return mockBackend.deleteAccount();
     const session = await this.getSession();
     if (!session) throw new Error('Authentication required.');
-    const { error } = await supabase.from('profiles').delete().eq('id', session.user.id);
+    const { error } = await supabase.from('users').delete().eq('id', session.user.id);
     if (error) throw new Error(error.message);
     await supabase.auth.signOut();
     return true;
@@ -229,8 +227,8 @@ export const heyoApi = {
     if (!QR_EXPIRY_OPTIONS.includes(Number(durationSeconds))) {
       throw new Error('QR expiry must be 10, 30, 60, or 120 seconds.');
     }
-    const { data, error } = await supabase.rpc('create_qr_token', {
-      p_duration_seconds: Number(durationSeconds),
+    const { data, error } = await supabase.rpc('create_qr', {
+      p_seconds: Number(durationSeconds),
       p_label: sanitizeText(label, 60),
     });
     if (error) throw new Error(error.message);
@@ -240,7 +238,7 @@ export const heyoApi = {
   async revokeQrToken(tokenId) {
     if (!isSupabaseConfigured) return mockBackend.revokeQrToken(tokenId);
     const { data, error } = await supabase
-      .from('qr_tokens')
+      .from('qr_codes')
       .update({ revoked_at: new Date().toISOString() })
       .eq('id', tokenId)
       .select()
@@ -252,7 +250,7 @@ export const heyoApi = {
   async listMyQrTokens() {
     if (!isSupabaseConfigured) return mockBackend.listMyQrTokens();
     const { data, error } = await supabase
-      .from('qr_tokens')
+      .from('qr_codes')
       .select('*')
       .order('created_at', { ascending: false });
     if (error) throw new Error(error.message);
@@ -263,13 +261,13 @@ export const heyoApi = {
     if (!isSupabaseConfigured) return mockBackend.listMyScanHistory();
     const { data, error } = await supabase
       .from('qr_scans')
-      .select('*, qr_tokens(label, duration_seconds)')
+      .select('*, qr_codes(label, duration_seconds)')
       .order('scanned_at', { ascending: false });
     if (error) throw new Error(error.message);
     return (data || []).map((row) => ({
       ...row,
-      qr_label: row.qr_tokens?.label || 'Temporary QR',
-      duration_seconds: row.qr_tokens?.duration_seconds || 30,
+      qr_label: row.qr_codes?.label || 'Temporary QR',
+      duration_seconds: row.qr_codes?.duration_seconds || 30,
     }));
   },
 
@@ -283,9 +281,9 @@ export const heyoApi = {
 
   async resolveQrToken(tokenStr, clientHint = 'Web Browser') {
     if (!isSupabaseConfigured) return mockBackend.resolveQrToken(tokenStr, clientHint);
-    const { data, error } = await supabase.rpc('resolve_qr_token', {
+    const { data, error } = await supabase.rpc('scan_qr', {
       p_token: tokenStr,
-      p_client_hint: sanitizeText(clientHint, 80),
+      p_hint: sanitizeText(clientHint, 80),
     });
     if (error) throw new Error(error.message);
     return data;
@@ -293,7 +291,7 @@ export const heyoApi = {
 
   async getPublicProfile(username) {
     if (!isSupabaseConfigured) return mockBackend.getPublicProfile(username);
-    const { data, error } = await supabase.rpc('get_public_profile', { p_username: username });
+    const { data, error } = await supabase.rpc('get_public_user', { p_username: username });
     if (error) throw new Error(error.message);
     return data;
   },
@@ -310,21 +308,16 @@ export const heyoApi = {
     const session = await this.getSession();
     if (!session) throw new Error('Authentication required.');
     await this.updateProfile({ pop_enabled: Boolean(enabled) });
-    const { data, error } = await supabase.rpc('upsert_pop_session', {
+    const { data, error } = await supabase.rpc('set_pop_state', {
       p_enabled: Boolean(enabled),
-      p_zone: sanitizeText(options?.proximityZone || 'Within ~8m', 50),
-      p_proximity_hash: sanitizeText(options?.proximityHash || 'global-demo-space', 64),
-      p_device_type: sanitizeText(options?.deviceType || 'Web Browser', 32),
+      p_zone: sanitizeText(options?.proximityZone || 'Within ~10m', 50),
+      p_hash: sanitizeText(options?.proximityHash || 'global-demo-space', 64),
+      p_device: sanitizeText(options?.deviceType || 'Web Browser', 32),
     });
     if (error) throw new Error(error.message);
     return data;
   },
 
-  /**
-   * Subscribes to real-time internet POP updates (no Bluetooth required):
-   * - Supabase Realtime Postgres Changes + Broadcast channel when Supabase is configured.
-   * - BroadcastChannel + localStorage storage events across browser tabs in local preview mode.
-   */
   subscribeToPopRealtime({ userId, proximityHash = 'global-demo-space', onUpdate }) {
     if (!userId || typeof onUpdate !== 'function') return () => {};
 
@@ -333,13 +326,13 @@ export const heyoApi = {
         .channel(`heyo-pop-${proximityHash}`)
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'pop_requests', filter: `to_user_id=eq.${userId}` },
-          () => onUpdate({ reason: 'pop_request' })
+          { event: '*', schema: 'public', table: 'pop_hellos', filter: `to_user_id=eq.${userId}` },
+          () => onUpdate({ reason: 'pop_hello' })
         )
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'pop_sessions' },
-          () => onUpdate({ reason: 'pop_session' })
+          { event: '*', schema: 'public', table: 'pop_live' },
+          () => onUpdate({ reason: 'pop_live' })
         )
         .subscribe();
 
@@ -376,7 +369,7 @@ export const heyoApi = {
     const session = await this.getSession();
     if (!session) throw new Error('Authentication required.');
     const { data, error } = await supabase
-      .from('pop_requests')
+      .from('pop_hellos')
       .insert({
         from_user_id: session.user.id,
         to_user_id: payload.toUserId,
@@ -391,7 +384,7 @@ export const heyoApi = {
   async respondPopRequest(payload) {
     if (!isSupabaseConfigured) return mockBackend.respondPopRequest(payload);
     const { data, error } = await supabase
-      .from('pop_requests')
+      .from('pop_hellos')
       .update({
         status: payload.accept ? 'accepted' : 'declined',
         responded_at: new Date().toISOString(),
@@ -464,7 +457,7 @@ export const heyoApi = {
   async submitContactMessage(payload) {
     if (!isSupabaseConfigured) return mockBackend.submitContactMessage(payload);
     const { data, error } = await supabase
-      .from('contact_messages')
+      .from('messages')
       .insert({
         name: sanitizeText(payload.name, 80),
         email: payload.email.trim().toLowerCase(),
@@ -479,14 +472,14 @@ export const heyoApi = {
 
   async adminGetOverview() {
     if (!isSupabaseConfigured) return mockBackend.adminGetOverview();
-    const { data: overview, error } = await supabase.rpc('admin_get_overview');
+    const { data: overview, error } = await supabase.rpc('admin_overview');
     if (error) throw new Error(error.message);
 
     const [{ data: reports }, { data: reserved }, { data: settings }, auditRes] = await Promise.all([
       supabase.from('reports').select('*').order('created_at', { ascending: false }),
-      supabase.from('reserved_usernames').select('*'),
-      supabase.from('platform_settings').select('*').eq('id', 1).single(),
-      supabase.rpc('superadmin_get_audit_logs').then((r) => r).catch(() => ({ data: null })),
+      supabase.from('reserved_names').select('*'),
+      supabase.from('settings').select('*').eq('id', 1).single(),
+      supabase.rpc('superadmin_audit_logs').then((r) => r).catch(() => ({ data: null })),
     ]);
 
     return {
@@ -510,8 +503,8 @@ export const heyoApi = {
     if (!isSupabaseConfigured) {
       return mockBackend.adminSetUserSuspension(targetUserId, suspended, reason, mfaVerified);
     }
-    const { error } = await supabase.rpc('admin_set_user_suspension', {
-      p_target_user_id: targetUserId,
+    const { error } = await supabase.rpc('admin_suspend_user', {
+      p_user_id: targetUserId,
       p_suspended: Boolean(suspended),
       p_reason: sanitizeText(reason, 300),
     });
@@ -534,7 +527,7 @@ export const heyoApi = {
   async adminUpdatePlatformSettings(updates, mfaVerified = false) {
     if (!isSupabaseConfigured) return mockBackend.adminUpdatePlatformSettings(updates, mfaVerified);
     const { data, error } = await supabase
-      .from('platform_settings')
+      .from('settings')
       .update(updates)
       .eq('id', 1)
       .select()
@@ -547,9 +540,9 @@ export const heyoApi = {
     if (!isSupabaseConfigured) {
       return mockBackend.superadminSetUserRole({ targetUserId, newRole, reason, mfaVerified });
     }
-    const { data, error } = await supabase.rpc('superadmin_set_user_role', {
-      p_target_user_id: targetUserId,
-      p_new_role: newRole,
+    const { data, error } = await supabase.rpc('superadmin_set_role', {
+      p_user_id: targetUserId,
+      p_role: newRole,
       p_reason: sanitizeText(reason, 300),
     });
     if (error) throw new Error(error.message);
@@ -560,8 +553,8 @@ export const heyoApi = {
     if (!isSupabaseConfigured) {
       return mockBackend.superadminInspectUserRecord({ targetUserId, reason, mfaVerified });
     }
-    const { data, error } = await supabase.rpc('superadmin_inspect_user_record', {
-      p_target_user_id: targetUserId,
+    const { data, error } = await supabase.rpc('superadmin_inspect_user', {
+      p_user_id: targetUserId,
       p_reason: sanitizeText(reason, 300),
     });
     if (error) throw new Error(error.message);
@@ -570,9 +563,9 @@ export const heyoApi = {
 
   async superadminAssignReservedUsername(payload) {
     if (!isSupabaseConfigured) return mockBackend.superadminAssignReservedUsername(payload);
-    const { data, error } = await supabase.rpc('assign_reserved_username', {
-      p_target_user_id: payload.targetUserId,
-      p_short_username: payload.shortUsername,
+    const { data, error } = await supabase.rpc('assign_short_name', {
+      p_user_id: payload.targetUserId,
+      p_username: payload.shortUsername,
       p_note: payload.note || '',
     });
     if (error) throw new Error(error.message);
