@@ -259,7 +259,7 @@ RETURNS TEXT
 LANGUAGE SQL
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
   SELECT COALESCE((SELECT role FROM public.users WHERE id = auth.uid()), 'user');
 $$;
@@ -378,7 +378,7 @@ CREATE OR REPLACE FUNCTION public.validate_user_before_write()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   link_item JSONB;
@@ -431,7 +431,7 @@ CREATE OR REPLACE FUNCTION public.generate_admin_user_id(p_user_id UUID)
 RETURNS CHAR(8)
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_existing CHAR(8);
@@ -468,7 +468,7 @@ CREATE OR REPLACE FUNCTION public.assign_hidden_admin_id_on_user()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 BEGIN
   PERFORM public.generate_admin_user_id(NEW.id);
@@ -484,7 +484,7 @@ CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_username TEXT;
@@ -517,7 +517,7 @@ CREATE OR REPLACE FUNCTION public.check_rate_limit(
 RETURNS BOOLEAN
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_now TIMESTAMPTZ := NOW();
@@ -542,7 +542,7 @@ CREATE OR REPLACE FUNCTION public.create_qr(p_seconds INTEGER, p_label TEXT DEFA
 RETURNS public.qr_codes
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_uid UUID := auth.uid();
@@ -567,7 +567,7 @@ CREATE OR REPLACE FUNCTION public.scan_qr(p_token TEXT, p_hint TEXT DEFAULT 'Web
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_qr public.qr_codes%ROWTYPE;
@@ -636,7 +636,7 @@ CREATE OR REPLACE FUNCTION public.get_public_user(p_username TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_user public.users%ROWTYPE;
@@ -681,7 +681,7 @@ CREATE OR REPLACE FUNCTION public.get_pop_state()
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_uid UUID := auth.uid();
@@ -800,7 +800,7 @@ CREATE OR REPLACE FUNCTION public.set_pop_state(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_uid UUID := auth.uid();
@@ -840,7 +840,7 @@ CREATE OR REPLACE FUNCTION public.admin_overview()
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 BEGIN
   IF public.current_user_role() NOT IN ('admin', 'superadmin') THEN
@@ -881,7 +881,7 @@ CREATE OR REPLACE FUNCTION public.admin_suspend_user(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_actor UUID := auth.uid();
@@ -910,7 +910,7 @@ CREATE OR REPLACE FUNCTION public.superadmin_set_role(p_user_id UUID, p_role TEX
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_actor UUID := auth.uid();
@@ -933,7 +933,7 @@ CREATE OR REPLACE FUNCTION public.superadmin_inspect_user(p_user_id UUID, p_reas
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_actor UUID := auth.uid();
@@ -973,7 +973,7 @@ CREATE OR REPLACE FUNCTION public.assign_short_name(p_user_id UUID, p_username T
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_actor UUID := auth.uid();
@@ -999,7 +999,7 @@ CREATE OR REPLACE FUNCTION public.superadmin_audit_logs()
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 BEGIN
   IF public.current_user_role() <> 'superadmin' THEN RAISE EXCEPTION 'Forbidden: Superadmin required.'; END IF;
