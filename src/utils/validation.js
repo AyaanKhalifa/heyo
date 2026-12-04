@@ -8,6 +8,7 @@ export const USERNAME_REGEX = /^[a-z0-9_]{1,30}$/;
 export const NORMAL_USERNAME_MIN = 7;
 export const RESERVED_USERNAME_MAX = 6;
 export const QR_EXPIRY_OPTIONS = [10, 30, 60, 120];
+export const MAX_SOCIAL_LINKS = 5;
 
 export function normalizeUsername(value = '') {
   return String(value).trim().toLowerCase();
@@ -78,6 +79,58 @@ export function validateSafeUrl(rawUrl) {
   }
 
   return { valid: true, url: parsed.toString() };
+}
+
+const KNOWN_LINK_LABELS = {
+  'instagram.com': 'Instagram',
+  'github.com': 'GitHub',
+  'linkedin.com': 'LinkedIn',
+  'youtube.com': 'YouTube',
+  'youtu.be': 'YouTube',
+  'x.com': 'X',
+  'twitter.com': 'X',
+  'threads.net': 'Threads',
+  'tiktok.com': 'TikTok',
+  'discord.gg': 'Discord',
+  'discord.com': 'Discord',
+  'spotify.com': 'Spotify',
+  'open.spotify.com': 'Spotify',
+  'twitch.tv': 'Twitch',
+  'figma.com': 'Figma',
+  'dribbble.com': 'Dribbble',
+  'behance.net': 'Behance',
+  'medium.com': 'Medium',
+  'substack.com': 'Substack',
+};
+
+/**
+ * Returns a safe Google S2 favicon URL for a validated https:// URL, or '' if invalid.
+ */
+export function getSafeFaviconUrl(rawUrl) {
+  const check = validateSafeUrl(rawUrl);
+  if (!check.valid || !check.url) return '';
+  try {
+    const hostname = new URL(check.url).hostname;
+    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=32`;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Infers a friendly platform label from a validated https:// URL.
+ */
+export function inferLinkLabelFromUrl(rawUrl) {
+  const check = validateSafeUrl(rawUrl);
+  if (!check.valid || !check.url) return '';
+  try {
+    const host = new URL(check.url).hostname.replace(/^www\./, '').toLowerCase();
+    if (KNOWN_LINK_LABELS[host]) return KNOWN_LINK_LABELS[host];
+    const root = host.split('.')[0] || 'Link';
+    return root.charAt(0).toUpperCase() + root.slice(1);
+  } catch {
+    return '';
+  }
 }
 
 /**

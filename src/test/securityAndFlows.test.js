@@ -2,12 +2,18 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import App from '../App';
+import { SafeExternalLink } from '../components/UI';
 import { mockBackend } from '../services/mockBackend';
 import { filterProfileByChannel } from '../services/permissions';
 import { decryptVaultNote, encryptVaultNote, generateOpaqueToken } from '../utils/crypto';
 import { validateProfilePhotoFile } from '../utils/imageUpload';
 import { hashCoordinatesTo10mCell, hashVenueBeacon } from '../utils/proximity';
-import { validateSafeUrl, validateUsername } from '../utils/validation';
+import {
+  getSafeFaviconUrl,
+  inferLinkLabelFromUrl,
+  validateSafeUrl,
+  validateUsername,
+} from '../utils/validation';
 
 describe('HEYO Security & Validation Rules', () => {
   beforeEach(() => {
@@ -267,5 +273,32 @@ describe('HEYO Security & Validation Rules', () => {
     const res = await validateProfilePhotoFile(validPng, { skipDimensionCheck: true });
     expect(res.mime).toBe('image/png');
     expect(res.randomFileName).toMatch(/\.png$/);
+  });
+
+  it('enforces max 5 social links and generates safe automatic favicons', async () => {
+    expect(getSafeFaviconUrl('https://github.com/heyo')).toContain('domain=github.com');
+    expect(getSafeFaviconUrl('javascript:alert(1)')).toBe('');
+    expect(inferLinkLabelFromUrl('https://instagram.com/maya')).toBe('Instagram');
+
+    const { container } = render(
+      React.createElement(SafeExternalLink, {
+        href: 'https://github.com/heyo',
+        label: 'GitHub',
+      })
+    );
+    const img = container.querySelector('img');
+    expect(img).toBeTruthy();
+    expect(img.getAttribute('src')).toContain('github.com');
+
+    await mockBackend.signInDemo('user');
+    const sixLinks = Array.from({ length: 6 }, (_, i) => ({
+      label: `Site ${i + 1}`,
+      url: `https://example.com/${i + 1}`,
+    }));
+    await expect(mockBackend.updateProfile({ social_links: sixLinks })).rejects.toThrow(/Maximum 5/i);
+
+    const fiveLinks = sixLinks.slice(0, 5);
+    const updated = await mockBackend.updateProfile({ social_links: fiveLinks });
+    expect(updated.social_links).toHaveLength(5);
   });
 });

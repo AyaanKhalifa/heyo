@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, ExternalLink, Info, ShieldCheck } from 'lucide-react';
-import { validateSafeUrl } from '../utils/validation';
+import { AlertCircle, CheckCircle2, ExternalLink, Globe, Info, ShieldCheck } from 'lucide-react';
+import { getSafeFaviconUrl, validateSafeUrl } from '../utils/validation';
 
 export function Button({
   children,
@@ -141,6 +141,30 @@ export function Avatar({ name = 'heyo', src = '', size = 'md' }) {
   );
 }
 
+export function LinkFavicon({ url, size = 'sm' }) {
+  const faviconUrl = getSafeFaviconUrl(url);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [faviconUrl]);
+
+  const dim = size === 'md' ? 'h-5 w-5' : 'h-4 w-4';
+
+  if (!faviconUrl || failed) {
+    return <Globe className={`${dim} text-heyo-muted shrink-0`} aria-hidden="true" />;
+  }
+
+  return (
+    <img
+      src={faviconUrl}
+      alt=""
+      onError={() => setFailed(true)}
+      className={`${dim} rounded-sm object-contain shrink-0`}
+    />
+  );
+}
+
 export function SafeExternalLink({ href, label }) {
   const check = validateSafeUrl(href);
   if (!check.valid || !check.url) return null;
@@ -149,10 +173,11 @@ export function SafeExternalLink({ href, label }) {
       href={check.url}
       target="_blank"
       rel="noopener noreferrer nofollow"
-      className="inline-flex items-center gap-1.5 rounded-xl border border-heyo-border bg-heyo-canvas px-3 py-1.5 text-xs font-medium text-heyo-ink hover:border-heyo-coral hover:text-heyo-coralHover transition-colors"
+      className="inline-flex items-center gap-2 rounded-xl border border-heyo-border bg-heyo-canvas px-3 py-1.5 text-xs font-medium text-heyo-ink hover:border-heyo-coral hover:text-heyo-coralHover transition-colors"
     >
+      <LinkFavicon url={check.url} />
       <span>{label || 'Link'}</span>
-      <ExternalLink className="h-3.5 w-3.5" />
+      <ExternalLink className="h-3 w-3 text-heyo-muted" />
     </a>
   );
 }

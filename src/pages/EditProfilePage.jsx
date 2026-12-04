@@ -4,8 +4,14 @@ import { KeyRound, Lock, Plus, Save, ShieldCheck, Trash2, Unlock, Upload } from 
 import { useAuth } from '../context/AuthContext';
 import { heyoApi } from '../services/heyoApi';
 import { decryptVaultNote, encryptVaultNote } from '../utils/crypto';
-import { parseTagList, validateSafeUrl, validateUsername } from '../utils/validation';
-import { Alert, Avatar, Button, Card } from '../components/UI';
+import {
+  MAX_SOCIAL_LINKS,
+  inferLinkLabelFromUrl,
+  parseTagList,
+  validateSafeUrl,
+  validateUsername,
+} from '../utils/validation';
+import { Alert, Avatar, Button, Card, LinkFavicon } from '../components/UI';
 
 export function EditProfilePage() {
   const { profile, updateProfile, refreshSession, notify } = useAuth();
@@ -19,7 +25,9 @@ export function EditProfilePage() {
   const [hobbiesText, setHobbiesText] = useState((profile?.hobbies || []).join(', '));
   const [skillsText, setSkillsText] = useState((profile?.skills || []).join(', '));
   const [socialLinks, setSocialLinks] = useState(
-    profile?.social_links?.length ? profile.social_links : [{ label: '', url: '' }]
+    profile?.social_links?.length
+      ? profile.social_links.slice(0, MAX_SOCIAL_LINKS)
+      : [{ label: '', url: '' }]
   );
   const [starters, setStarters] = useState(
     profile?.conversation_starters?.length ? profile.conversation_starters : ['']
@@ -90,11 +98,14 @@ export function EditProfilePage() {
     }
 
     const validLinks = [];
-    for (const item of socialLinks) {
+    for (const item of socialLinks.slice(0, MAX_SOCIAL_LINKS)) {
       if (!item.url?.trim()) continue;
       const check = validateSafeUrl(item.url);
       if (!check.valid) return setError(`Social link "${item.label || item.url}": ${check.error}`);
-      validLinks.push({ label: item.label?.trim() || 'Link', url: check.url });
+      validLinks.push({
+        label: item.label?.trim() || inferLinkLabelFromUrl(check.url) || 'Link',
+        url: check.url,
+      });
     }
 
     setSaving(true);
@@ -359,46 +370,65 @@ export function EditProfilePage() {
         </Card>
 
         <Card className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-xl font-bold text-heyo-ink">Social & Public Links</h2>
-              <p className="text-xs text-heyo-muted">Only validated <code className="font-mono">https://</code> internet links are accepted.</p>
+              <p className="text-xs text-heyo-muted">
+                Add up to {MAX_SOCIAL_LINKS} <code className="font-mono">https://</code> links. Site icons appear automatically.
+              </p>
             </div>
-            {socialLinks.length < 6 && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setSocialLinks([...socialLinks, { label: '', url: '' }])}
-              >
-                <Plus className="h-3.5 w-3.5" /> Add link
-              </Button>
-            )}
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-heyo-sand px-2.5 py-1 text-xs font-semibold text-heyo-muted">
+                {socialLinks.filter((l) => l.url?.trim()).length}/{MAX_SOCIAL_LINKS} links
+              </span>
+              {socialLinks.length < MAX_SOCIAL_LINKS && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setSocialLinks([...socialLinks, { label: '', url: '' }])}
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add link
+                </Button>
+              )}
+            </div>
           </div>
           <div className="space-y-2.5">
             {socialLinks.map((link, idx) => (
-              <div key={idx} className="grid gap-2 sm:grid-cols-12">
-                <input
-                  type="text"
-                  maxLength={32}
-                  value={link.label}
-                  onChange={(e) => {
-                    const copy = [...socialLinks];
-                    copy[idx] = { ...copy[idx], label: e.target.value };
-                    setSocialLinks(copy);
-                  }}
-                  placeholder="Label (e.g. Website)"
-                  className="sm:col-span-4 rounded-2xl border border-heyo-border bg-heyo-canvas px-3.5 py-2 text-sm focus:border-heyo-coral focus:outline-none"
-                />
+              <div key={idx} className="grid gap-2 sm:grid-cols-12 items-center">
+                <div className="sm:col-span-4 flex items-center gap-2.5 rounded-2xl border border-heyo-border bg-heyo-canvas px-3.5 py-2 focus-within:border-heyo-coral">
+                  <LinkFavicon url={link.url} size="sm" />
+                  <input
+                    type="text"
+                    maxLength={32}
+                    value={link.label}
+                    onChange={(e) => {
+                      const copy = [...socialLinks];
+                      copy[idx] = { ...copy[idx], label: e.target.value };
+                      setSocialLinks(copy);
+                    }}
+                    placeholder="Platform (e.g. Instagram)"
+                    aria-label={`Social link ${idx + 1} label`}
+                    className="w-full bg-transparent text-sm text-heyo-ink focus:outline-none"
+                  />
+                </div>
                 <div className="sm:col-span-8 flex gap-2">
                   <input
                     type="url"
                     value={link.url}
                     onChange={(e) => {
+                      const nextUrl = e.target.value;
                       const copy = [...socialLinks];
-                      copy[idx] = { ...copy[idx], url: e.target.value };
+                      const currentLabel = copy[idx].label?.trim();
+                      const suggested = !currentLabel ? inferLinkLabelFromUrl(nextUrl) : '';
+                      copy[idx] = {
+                        ...copy[idx],
+                        url: nextUrl,
+                        label: currentLabel || suggested || copy[idx].label,
+                      };
                       setSocialLinks(copy);
                     }}
-                    placeholder="https://example.com"
+                    placeholder="https://instagram.com/yourhandle"
+                    aria-label={`Social link ${idx + 1} URL`}
                     className="flex-1 rounded-2xl border border-heyo-border bg-heyo-canvas px-3.5 py-2 text-sm focus:border-heyo-coral focus:outline-none"
                   />
                   {socialLinks.length > 1 && (

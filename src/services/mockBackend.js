@@ -1,6 +1,8 @@
 import { generateOpaqueToken } from '../utils/crypto';
 import {
+  MAX_SOCIAL_LINKS,
   QR_EXPIRY_OPTIONS,
+  inferLinkLabelFromUrl,
   sanitizeText,
   validateEmail,
   validateSafeUrl,
@@ -643,17 +645,28 @@ export const mockBackend = {
       nextUsername = check.normalized;
     }
 
-    const avatarCheck = validateSafeUrl(updates.avatar_url ?? current.avatar_url);
-    if (!avatarCheck.valid) throw new Error(avatarCheck.error);
+    const nextAvatarRaw = updates.avatar_url ?? current.avatar_url;
+    const isRasterDataUrl =
+      typeof nextAvatarRaw === 'string' &&
+      /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(nextAvatarRaw);
+    let safeAvatarUrl = nextAvatarRaw;
+    if (!isRasterDataUrl) {
+      const avatarCheck = validateSafeUrl(nextAvatarRaw);
+      if (!avatarCheck.valid) throw new Error(avatarCheck.error);
+      safeAvatarUrl = avatarCheck.url;
+    }
 
     const nextLinks = Array.isArray(updates.social_links) ? updates.social_links : current.social_links;
+    if (nextLinks.length > MAX_SOCIAL_LINKS) {
+      throw new Error(`Maximum ${MAX_SOCIAL_LINKS} social links allowed.`);
+    }
     const cleanedLinks = [];
-    for (const item of nextLinks.slice(0, 6)) {
+    for (const item of nextLinks.slice(0, MAX_SOCIAL_LINKS)) {
       const urlCheck = validateSafeUrl(item?.url || '');
       if (!urlCheck.valid) throw new Error(`Social link "${item?.label || 'Link'}": ${urlCheck.error}`);
       if (urlCheck.url) {
         cleanedLinks.push({
-          label: sanitizeText(item?.label || 'Link', 32) || 'Link',
+          label: sanitizeText(item?.label || inferLinkLabelFromUrl(urlCheck.url) || 'Link', 32) || 'Link',
           url: urlCheck.url,
         });
       }
@@ -663,7 +676,7 @@ export const mockBackend = {
       ...current,
       username: nextUsername,
       display_name: sanitizeText(updates.display_name ?? current.display_name, 60),
-      avatar_url: avatarCheck.url,
+      avatar_url: safeAvatarUrl,
       short_intro: sanitizeText(updates.short_intro ?? current.short_intro, 240),
       interests: Array.isArray(updates.interests) ? updates.interests.slice(0, 12) : current.interests,
       hobbies: Array.isArray(updates.hobbies) ? updates.hobbies.slice(0, 12) : current.hobbies,

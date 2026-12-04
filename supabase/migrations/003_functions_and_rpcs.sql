@@ -31,9 +31,13 @@ BEGIN
     END IF;
   END IF;
 
-  -- Validate every social link uses https:// (prevents javascript:, data:, etc.)
+  -- Validate social_links array count (max 5) and ensure every link uses https://
   IF jsonb_typeof(NEW.social_links) <> 'array' THEN
     RAISE EXCEPTION 'social_links must be a JSON array.';
+  END IF;
+
+  IF jsonb_array_length(NEW.social_links) > 5 THEN
+    RAISE EXCEPTION 'Maximum 5 social links are allowed.';
   END IF;
 
   FOR link_item IN SELECT * FROM jsonb_array_elements(NEW.social_links)
